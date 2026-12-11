@@ -6,6 +6,7 @@ import { MobileBlocker } from "./components/MobileBlocker";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { Dashboard } from "./pages/Dashboard";
 import { Landing } from "./pages/Landing";
+import { ProjectOverview } from "./pages/ProjectOverview";
 import { Auth } from "./pages/Auth";
 import { Results } from "./pages/Results";
 import { Analytics } from "./pages/Analytics";
@@ -51,6 +52,7 @@ export const router = createBrowserRouter([
     Component: RootLayout,
     children: [
       { path: "/", Component: Landing },
+      { path: "/project", Component: ProjectOverview },
       { path: "/analyze", Component: ResultAnalyzer },
       { path: "/auth", Component: Auth },
       {
