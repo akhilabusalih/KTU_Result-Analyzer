@@ -1,7 +1,10 @@
 from dotenv import load_dotenv
 import os
 
-load_dotenv("Api.env")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(BASE_DIR)))
+env_path = os.path.join(ROOT_DIR, "Api.env")
+load_dotenv(env_path)
 
 #-----AUTHENTICATION CONFIG--------
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")

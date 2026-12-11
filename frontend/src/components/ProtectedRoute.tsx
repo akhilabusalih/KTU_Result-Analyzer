@@ -1,9 +1,17 @@
-// src/components/ProtectedRoute.tsx
-import React from "react";
-import { Navigate, Outlet } from "react-router-dom";
+import React from 'react';
+import { Navigate, useLocation } from 'react-router';
+import { useAuth } from '../context/AuthContext';
 
-export function ProtectedRoute() {
-  const token = localStorage.getItem("jwt_token");
-  // Optionally: You could also add a utility here to validate token expiry
-  return token ? <Outlet /> : <Navigate to="/auth" replace />;
+export function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    // Redirect them to the /auth page, but save the current location they were
+    // trying to go to when they were redirected. This allows us to send them
+    // along to that page after they login, which is a nicer user experience.
+    return <Navigate to="/auth" state={{ from: location }} replace />;
+  }
+
+  return <>{children}</>;
 }

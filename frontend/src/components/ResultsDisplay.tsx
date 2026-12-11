@@ -1,4 +1,4 @@
-import { FileText, TrendingUp, Users, Award, FileDown, FileSpreadsheet, UserX, Trophy, RefreshCw, RotateCcw, ArrowUp, CheckCircle2 } from "lucide-react";
+import { FileText, TrendingUp, Users, Award, FileDown, FileSpreadsheet, FileCode, UserX, Trophy, RefreshCw, RotateCcw, ArrowUp, CheckCircle2, Info } from "lucide-react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
 import {
@@ -8,10 +8,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import jsPDF from "jspdf";
-import * as XLSX from "xlsx";
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { analysisApi } from "../api/client";
 
 interface ResultsDisplayProps {
   fileName: string;
@@ -19,6 +18,8 @@ interface ResultsDisplayProps {
   detailedAnalysis: boolean;
   onDepartmentChange?: (department: string) => void;
   onReset?: () => void;
+  analysisData?: any;
+  mode?: "Public" | "Private";
 }
 
 export function ResultsDisplay({
@@ -27,10 +28,13 @@ export function ResultsDisplay({
   detailedAnalysis,
   onDepartmentChange,
   onReset,
+  analysisData,
+  mode = "Public",
 }: ResultsDisplayProps) {
   const [showDisabledWarning, setShowDisabledWarning] = useState(false);
   const [isReprocessing, setIsReprocessing] = useState(false);
   const [pendingDepartment, setPendingDepartment] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState<string | null>(null);
 
   const handleDepartmentChange = useCallback((newDept: string) => {
     if (newDept === department) return;
@@ -46,64 +50,45 @@ export function ResultsDisplay({
     setPendingDepartment(null);
   }, [pendingDepartment, onDepartmentChange]);
 
-  const departmentNames: Record<string, string> = {
-    mechanical: "Mechanical Engineering",
-    civil: "Civil Engineering",
-    computer: "Computer Science Engineering",
-    electrical: "Electrical and Electronics Engineering",
-  };
+  const departmentDisplayName = department;
 
-  // Reverse lookup: full name → key
-  const departmentKeyFromName: Record<string, string> = Object.fromEntries(
-    Object.entries(departmentNames).map(([k, v]) => [v, k])
-  );
+  // ─── Derive subjects (column headers) from backend data ───
+  const subjects: string[] = analysisData?.headers || [];
 
-  // Normalise: accept both short keys ("computer") and full names ("Computer Science Engineering")
-  const departmentKey = departmentNames[department]
-    ? department
-    : departmentKeyFromName[department] ?? "computer";
-  const departmentDisplayName = departmentNames[departmentKey] ?? department;
+  const FAIL_GRADES = ["F", "FE", "I", "ABSENT", "WITHHELD", "F(S)", "AB"];
 
+  // ─── Transform students from backend format to table-friendly format ───
+  const studentResults = (analysisData?.students || []).map((s: any) => {
+    // Build grade map: { CST201: "A+", EST200: "B", ... }
+    const gradeMap: Record<string, string> = {};
+    (s.subjects || []).forEach((sub: any) => {
+      gradeMap[sub.subject_code] = sub.grade;
+    });
+
+    // Count arrears
+    const noArrea = (s.subjects || []).filter(
+      (sub: any) => FAIL_GRADES.includes(sub.grade?.toUpperCase?.() || "")
+    ).length;
+
+    return {
+      registerNo: s.reg_no,
+      name: s.name || "",
+      ...gradeMap,
+      SGPA: s.SGPA ?? 0,
+      noArrea: String(noArrea),
+    };
+  });
+
+  // ─── Native Backend Stats ───
+  const overview = analysisData?.overview || {};
   const stats = {
-    totalStudents: 156,
-    averageScore: 76.5,
-    passRate: 89.7,
-    topScore: 98,
-    failedStudents: 10,
+    totalStudents: overview.totalStudents || 0,
+    averageScore: overview.averageScore || "0.00",
+    highestSGPA: overview.highestSGPA || "0.00",
+    lowestSGPA: overview.lowestSGPA || "0.00",
+    failedStudents: overview.failedStudents || 0,
+    passRate: overview.passRate || "0.00",
   };
-
-  const studentResults = [
-    { registerNo: "CMA19CS001", EST200: "C+", MCN201: "S", MAT203: "F", CST201: "F", CST203: "F", CST205: "F", CSL201: "A", CSL203: "P", SGPA: "0", noArrea: "4" },
-    { registerNo: "CMA19CS002", EST200: "F", MCN201: "S", MAT203: "D", CST201: "C", CST203: "C", CST205: "C", CSL201: "A", CSL203: "B", SGPA: "0", noArrea: "1" },
-    { registerNo: "CMA19CS003", EST200: "F", MCN201: "A+", MAT203: "F", CST201: "F", CST203: "F", CST205: "F", CSL201: "C", CSL203: "B", SGPA: "0", noArrea: "5" },
-    { registerNo: "CMA19CS004", EST200: "C", MCN201: "S", MAT203: "B", CST201: "D", CST203: "C", CST205: "D", CSL201: "A", CSL203: "C", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS005", EST200: "C", MCN201: "S", MAT203: "F", CST201: "P", CST203: "C", CST205: "F", CSL201: "A", CSL203: "D", SGPA: "0", noArrea: "2" },
-    { registerNo: "CMA19CS006", EST200: "C", MCN201: "S", MAT203: "F", CST201: "F", CST203: "D", CST205: "P", CSL201: "A+", CSL203: "A+", SGPA: "0", noArrea: "2" },
-    { registerNo: "CMA19CS007", EST200: "C", MCN201: "S", MAT203: "S", CST201: "C", CST203: "B", CST205: "C", CSL201: "A+", CSL203: "D", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS008", EST200: "B", MCN201: "S", MAT203: "F", CST201: "P", CST203: "F", CST205: "F", CSL201: "A", CSL203: "D", SGPA: "0", noArrea: "3" },
-    { registerNo: "CMA19CS009", EST200: "A", MCN201: "S", MAT203: "A", CST201: "S", CST203: "S", CST205: "A+", CSL201: "A+", CSL203: "A", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS010", EST200: "B", MCN201: "S", MAT203: "S", CST201: "A", CST203: "A+", CST205: "C", CSL201: "A+", CSL203: "B+", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS011", EST200: "C", MCN201: "S", MAT203: "P", CST201: "P", CST203: "D", CST205: "F", CSL201: "B+", CSL203: "C+", SGPA: "0", noArrea: "1" },
-    { registerNo: "CMA19CS012", EST200: "C", MCN201: "S", MAT203: "C", CST201: "P", CST203: "D", CST205: "D", CSL201: "A+", CSL203: "D", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS013", EST200: "P", MCN201: "A", MAT203: "B+", CST201: "F", CST203: "F", CST205: "D", CSL201: "A", CSL203: "D", SGPA: "0", noArrea: "2" },
-    { registerNo: "CMA19CS014", EST200: "C", MCN201: "S", MAT203: "S", CST201: "C+", CST203: "A+", CST205: "P", CSL201: "B+", CSL203: "B+", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS015", EST200: "D", MCN201: "S", MAT203: "C", CST201: "B", CST203: "B+", CST205: "P", CSL201: "A", CSL203: "A+", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS016", EST200: "C", MCN201: "S", MAT203: "F", CST201: "F", CST203: "F", CST205: "F", CSL201: "A", CSL203: "D", SGPA: "0", noArrea: "4" },
-    { registerNo: "CMA19CS017", EST200: "B+", MCN201: "S", MAT203: "B+", CST201: "A+", CST203: "P", CST205: "C", CSL201: "B+", CSL203: "C+", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS018", EST200: "A+", MCN201: "S", MAT203: "F", CST201: "F", CST203: "F", CST205: "F", CSL201: "A", CSL203: "B+", SGPA: "0", noArrea: "4" },
-    { registerNo: "CMA19CS019", EST200: "S", MCN201: "A", MAT203: "S", CST201: "S", CST203: "S", CST205: "A", CSL201: "A", CSL203: "A", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS020", EST200: "B+", MCN201: "S", MAT203: "A+", CST201: "B+", CST203: "B+", CST205: "A", CSL201: "S", CSL203: "A+", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS021", EST200: "C+", MCN201: "B+", MAT203: "B", CST201: "C+", CST203: "C", CST205: "C+", CSL201: "A", CSL203: "B", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS022", EST200: "B", MCN201: "B+", MAT203: "A+", CST201: "C", CST203: "C+", CST205: "C", CSL201: "A", CSL203: "A+", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS024", EST200: "C+", MCN201: "S", MAT203: "S", CST201: "C+", CST203: "C+", CST205: "A", CSL201: "S", CSL203: "A+", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS025", EST200: "C+", MCN201: "S", MAT203: "A", CST201: "C+", CST203: "C", CST205: "P", CSL201: "S", CSL203: "S", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS026", EST200: "F", MCN201: "Absent", MAT203: "F", CST201: "C+", CST203: "B", CST205: "P", CSL201: "A", CSL203: "B", SGPA: "0", noArrea: "3" },
-    { registerNo: "CMA19CS027", EST200: "C", MCN201: "S", MAT203: "C+", CST201: "D", CST203: "D", CST205: "D", CSL201: "B+", CSL203: "D", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS028", EST200: "B+", MCN201: "A+", MAT203: "P", CST201: "F", CST203: "P", CST205: "F", CSL201: "A", CSL203: "B+", SGPA: "0", noArrea: "2" },
-    { registerNo: "CMA19CS029", EST200: "D", MCN201: "A", MAT203: "F", CST201: "F", CST203: "F", CST205: "C", CSL201: "B+", CSL203: "B", SGPA: "0", noArrea: "3" },
-    { registerNo: "CMA19CS030", EST200: "S", MCN201: "S", MAT203: "S", CST201: "S", CST203: "S", CST205: "S", CSL201: "S", CSL203: "S", SGPA: "0", noArrea: "0" },
-    { registerNo: "CMA19CS031", EST200: "A+", MCN201: "S", MAT203: "S", CST201: "A", CST203: "B+", CST205: "A+", CSL201: "S", CSL203: "S", SGPA: "0", noArrea: "0" },
-  ];
 
   const getGradeColor = (grade: string) => {
     switch (grade) {
@@ -122,52 +107,37 @@ export function ResultsDisplay({
     }
   };
 
-  const exportToPDF = () => {
-    const doc = new jsPDF();
-    doc.text("Analysis Results", 10, 10);
-    doc.text(fileName, 10, 20);
-    doc.text(`Department: ${departmentDisplayName}`, 10, 30);
-    doc.text(`Total Students: ${stats.totalStudents}`, 10, 40);
-    doc.text(`Average Score: ${stats.averageScore}%`, 10, 50);
-    doc.text(`Pass Rate: ${stats.passRate}%`, 10, 60);
-    doc.text(`Top Score: ${stats.topScore}%`, 10, 70);
-    doc.save("analysis_results.pdf");
+  const downloadReport = async (type: "pdf" | "excel" | "html", extension: string) => {
+    const analysisId = analysisData?.upload_id || analysisData?.analysis_id;
+    if (!analysisId) {
+      alert("Analysis ID not found. Cannot export.");
+      return;
+    }
+
+    try {
+      setIsExporting(type);
+      const blob = await analysisApi.exportReport(mode, type, analysisId);
+      const url = window.URL.createObjectURL(new Blob([blob]));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Analysis_${fileName.replace(/\.[^/.]+$/, "")}_${departmentDisplayName}.${extension}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error) {
+      console.error(`Failed to export ${type}:`, error);
+      alert(`Failed to download ${extension.toUpperCase()} report from server.`);
+    } finally {
+      setIsExporting(null);
+    }
   };
 
-  const exportToExcel = () => {
-    const workbook = XLSX.utils.book_new();
-    const worksheetData = [
-      ["Analysis Results", fileName],
-      ["Department", departmentDisplayName],
-      ["Total Students", stats.totalStudents],
-      ["Average Score", `${stats.averageScore}%`],
-      ["Pass Rate", `${stats.passRate}%`],
-      ["Top Score", `${stats.topScore}%`],
-    ];
-    const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Results");
-    XLSX.writeFile(workbook, "analysis_results.xlsx");
-  };
+  const exportToPDF = () => downloadReport('pdf', 'pdf');
+  const exportToExcel = () => downloadReport('excel', 'xlsx');
+  const exportToHTML = () => downloadReport('html', 'html');
 
-  const subjects = ["EST200", "MCN201", "MAT203", "CST201", "CST203", "CST205", "CSL201", "CSL203"];
   const gradeTypes = ["S", "A+", "A", "B+", "B", "C+", "C", "D", "P", "F"];
-
-  const getGradeCount = (subject: string, grade: string) => {
-    return studentResults.filter(s => (s as any)[subject] === grade).length;
-  };
-
-  const getPassCount = (subject: string) => {
-    const failGrades = ["F", "Absent"];
-    return studentResults.filter(s => !failGrades.includes((s as any)[subject])).length;
-  };
-
-  const getFailCount = (subject: string) => {
-    return studentResults.filter(s => (s as any)[subject] === "F").length;
-  };
-
-  const getPassPercentage = (subject: string) => {
-    return ((getPassCount(subject) / studentResults.length) * 100).toFixed(2);
-  };
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
@@ -198,22 +168,47 @@ export function ResultsDisplay({
           </div>
           
           <div className="flex items-start gap-6">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-2">
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  className="bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 dark:from-indigo-400 dark:to-indigo-500 text-white shadow-md hover:shadow-lg transition-all"
+                  onClick={exportToPDF}
+                  disabled={isExporting === 'pdf'}
+                >
+                  {isExporting === 'pdf' ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileDown className="w-3.5 h-3.5" />
+                  )}
+                  {isExporting === 'pdf' ? "Exporting..." : "Export PDF"}
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 dark:from-emerald-400 dark:to-emerald-500 text-white shadow-md hover:shadow-lg transition-all"
+                  onClick={exportToExcel}
+                  disabled={isExporting === 'excel'}
+                >
+                  {isExporting === 'excel' ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                  )}
+                  {isExporting === 'excel' ? "Exporting..." : "Export Excel"}
+                </Button>
+              </div>
               <Button
                 size="sm"
-                className="bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 dark:from-indigo-400 dark:to-indigo-500 text-white shadow-md hover:shadow-lg transition-all"
-                onClick={exportToPDF}
+                className="w-full bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 dark:from-orange-400 dark:to-amber-400 text-white shadow-md hover:shadow-lg transition-all"
+                onClick={exportToHTML}
+                disabled={isExporting === 'html'}
               >
-                <FileDown className="w-3.5 h-3.5" />
-                Export PDF
-              </Button>
-              <Button
-                size="sm"
-                className="bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 dark:from-emerald-400 dark:to-emerald-500 text-white shadow-md hover:shadow-lg transition-all"
-                onClick={exportToExcel}
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                Export Excel
+                {isExporting === 'html' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileCode className="w-3.5 h-3.5" />
+                )}
+                {isExporting === 'html' ? "Exporting HTML..." : "Export HTML"}
               </Button>
             </div>
 
@@ -227,7 +222,7 @@ export function ResultsDisplay({
                   </p>
                   <div className="relative">
                     <Select 
-                      value={departmentKey} 
+                      value={department} 
                       onValueChange={handleDepartmentChange}
                       disabled={!detailedAnalysis}
                     >
@@ -246,10 +241,10 @@ export function ResultsDisplay({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="mechanical">Mechanical Engineering</SelectItem>
-                        <SelectItem value="civil">Civil Engineering</SelectItem>
-                        <SelectItem value="computer">Computer Science Engineering</SelectItem>
-                        <SelectItem value="electrical">Electrical and Electronics Engineering</SelectItem>
+                        <SelectItem value="Mechanical Engineering">Mechanical Engineering</SelectItem>
+                        <SelectItem value="Civil Engineering">Civil Engineering</SelectItem>
+                        <SelectItem value="Computer Science & Engineering">Computer Science & Engineering</SelectItem>
+                        <SelectItem value="Electrical and Electronics Engineering">Electrical and Electronics Engineering</SelectItem>
                       </SelectContent>
                     </Select>
                     {!detailedAnalysis && (
@@ -302,28 +297,28 @@ export function ResultsDisplay({
           <div className="flex items-center gap-3">
             <TrendingUp className="w-7 h-7 text-emerald-600 dark:text-emerald-400" />
             <div>
-              <p className="text-xs text-emerald-700 dark:text-emerald-300">Average Score</p>
-              <p className="text-xl font-bold text-emerald-900 dark:text-emerald-100">{stats.averageScore}%</p>
+              <p className="text-xs text-emerald-700 dark:text-emerald-300">Avg SGPA</p>
+              <p className="text-xl font-bold text-emerald-900 dark:text-emerald-100">{stats.averageScore}</p>
             </div>
           </div>
         </Card>
 
         <Card className="p-4 bg-gradient-to-br from-teal-50 to-teal-100 dark:from-teal-950 dark:to-teal-900 border-teal-200 dark:border-teal-800 transition-colors">
           <div className="flex items-center gap-3">
-            <Award className="w-7 h-7 text-teal-600 dark:text-teal-400" />
+            <ArrowUp className="w-7 h-7 text-teal-600 dark:text-teal-400" />
             <div>
-              <p className="text-xs text-teal-700 dark:text-teal-300">Pass Rate</p>
-              <p className="text-xl font-bold text-teal-900 dark:text-teal-100">{stats.passRate}%</p>
+              <p className="text-xs text-teal-700 dark:text-teal-300">Highest SGPA</p>
+              <p className="text-xl font-bold text-teal-900 dark:text-teal-100">{stats.highestSGPA}</p>
             </div>
           </div>
         </Card>
 
         <Card className="p-4 bg-gradient-to-br from-amber-50 to-amber-100 dark:from-amber-950 dark:to-amber-900 border-amber-200 dark:border-amber-800 transition-colors">
           <div className="flex items-center gap-3">
-            <Trophy className="w-7 h-7 text-amber-600 dark:text-amber-400" />
+            <TrendingUp className="w-7 h-7 text-amber-600 dark:text-amber-400 rotate-180" />
             <div>
-              <p className="text-xs text-amber-700 dark:text-amber-300">Toppers</p>
-              <p className="text-xl font-bold text-amber-900 dark:text-amber-100">22</p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">Lowest SGPA</p>
+              <p className="text-xl font-bold text-amber-900 dark:text-amber-100">{stats.lowestSGPA}</p>
             </div>
           </div>
         </Card>
@@ -332,8 +327,8 @@ export function ResultsDisplay({
           <div className="flex items-center gap-3">
             <UserX className="w-7 h-7 text-red-600 dark:text-red-400" />
             <div>
-              <p className="text-xs text-red-700 dark:text-red-300">Students Failed</p>
-              <p className="text-xl font-bold text-red-900 dark:text-red-100">{stats.failedStudents}</p>
+              <p className="text-xs text-red-700 dark:text-red-300">Total Failures</p>
+              <p className="text-xl font-bold text-red-900 dark:text-blue-100">{stats.failedStudents}</p>
             </div>
           </div>
         </Card>
@@ -348,15 +343,18 @@ export function ResultsDisplay({
               <thead>
                 <tr className="bg-gradient-to-r from-blue-600 to-teal-600 dark:from-blue-500 dark:to-teal-500">
                   <th className="px-4 py-3 text-left text-sm font-bold text-white border-r border-white/20">Register No</th>
+                  {mode === "Private" && (
+                    <th className="px-4 py-3 text-left text-sm font-bold text-white border-r border-white/20">Name</th>
+                  )}
                   {subjects.map(sub => (
                     <th key={sub} className="px-3 py-3 text-center text-sm font-bold text-white border-r border-white/20">{sub}</th>
                   ))}
-                  <th className="px-3 py-3 text-center text-sm font-bold text-white border-r border-white/20">CGPA</th>
+                  <th className="px-3 py-3 text-center text-sm font-bold text-white border-r border-white/20">SGPA</th>
                   <th className="px-3 py-3 text-center text-sm font-bold text-white">No_Arrea</th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-900">
-                {studentResults.map((student, index) => (
+                {studentResults.map((student: any, index: number) => (
                   <tr
                     key={student.registerNo}
                     className={`${
@@ -368,6 +366,11 @@ export function ResultsDisplay({
                     <td className="px-4 py-3 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">
                       {student.registerNo}
                     </td>
+                    {mode === "Private" && (
+                      <td className="px-4 py-3 text-sm font-medium text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">
+                        {student.name || "—"}
+                      </td>
+                    )}
                     {subjects.map(sub => (
                       <td key={sub} className="px-3 py-3 text-center border-b border-gray-200 dark:border-gray-700">
                         <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${getGradeColor((student as any)[sub])}`}>
@@ -435,26 +438,26 @@ export function ResultsDisplay({
                 <tr className="bg-emerald-50 dark:bg-emerald-950 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-all duration-200">
                   <td className="px-4 py-2.5 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">Pass Percentage</td>
                   {subjects.map(sub => (
-                    <td key={sub} className="px-3 py-2.5 text-center text-sm font-semibold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{getPassPercentage(sub)}%</td>
+                    <td key={sub} className="px-3 py-2.5 text-center text-sm font-semibold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.pass_percentage || "0.00"}%</td>
                   ))}
                 </tr>
                 <tr className="bg-gray-50 dark:bg-gray-900 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200">
                   <td className="px-4 py-2.5 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">Pass Count</td>
                   {subjects.map(sub => (
-                    <td key={sub} className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{getPassCount(sub)}</td>
+                    <td key={sub} className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.pass_count || 0}</td>
                   ))}
                 </tr>
                 <tr className="bg-white dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200">
                   <td className="px-4 py-2.5 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">Fail Count</td>
                   {subjects.map(sub => (
-                    <td key={sub} className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{getFailCount(sub)}</td>
+                    <td key={sub} className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.fail_count || 0}</td>
                   ))}
                 </tr>
-                {gradeTypes.map((grade, gi) => (
+                {gradeTypes.map((grade: string, gi: number) => (
                   <tr key={grade} className={`${gi % 2 === 0 ? "bg-gray-50 dark:bg-gray-900" : "bg-white dark:bg-gray-800"} hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200`}>
                     <td className="px-6 py-3 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">No of {grade} grades</td>
                     {subjects.map(sub => (
-                      <td key={sub} className="px-4 py-3 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{getGradeCount(sub, grade)}</td>
+                      <td key={sub} className="px-4 py-3 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.[grade] || 0}</td>
                     ))}
                   </tr>
                 ))}
@@ -468,24 +471,24 @@ export function ResultsDisplay({
               <tbody className="bg-white dark:bg-gray-900">
                 <tr className="bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 transition-all duration-200">
                   <td className="px-6 py-3 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">Total Students (REGULAR)</td>
-                  <td className="px-6 py-3 text-center text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{studentResults.length}</td>
+                  <td className="px-6 py-3 text-center text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{stats.totalStudents}</td>
                 </tr>
                 <tr className="bg-white dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200">
                   <td className="px-6 py-3 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">Total Failed (REGULAR) (students having one or more arrears)</td>
                   <td className="px-6 py-3 text-center text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">
-                    {studentResults.filter(s => parseInt(s.noArrea) > 0).length}
+                    {stats.failedStudents}
                   </td>
                 </tr>
                 <tr className="bg-gray-50 dark:bg-gray-900 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200">
                   <td className="px-6 py-3 text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">Total Passed (REGULAR) (students having no arrears)</td>
                   <td className="px-6 py-3 text-center text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">
-                    {studentResults.filter(s => s.noArrea === "0").length}
+                    {Number(stats.totalStudents) - Number(stats.failedStudents)}
                   </td>
                 </tr>
                 <tr className="bg-emerald-50 dark:bg-emerald-950 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-all duration-200">
                   <td className="px-6 py-3 text-sm font-bold text-gray-900 dark:text-gray-100">Pass Percentage (REGULAR)</td>
                   <td className="px-6 py-3 text-center text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                    {((studentResults.filter(s => s.noArrea === "0").length / studentResults.length) * 100).toFixed(2)}%
+                    {stats.passRate}%
                   </td>
                 </tr>
               </tbody>
@@ -511,13 +514,13 @@ export function ResultsDisplay({
                 {subjects.map((sub, si) => (
                   <tr key={sub} className={`${si % 2 === 0 ? "bg-gray-50 dark:bg-gray-900" : "bg-white dark:bg-gray-800"} hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200`}>
                     <td className="px-3 py-2.5 text-center text-sm font-bold text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{sub}</td>
-                    <td className="px-3 py-2.5 text-center text-sm font-semibold text-emerald-600 dark:text-emerald-400 border-b border-gray-200 dark:border-gray-700">{getPassPercentage(sub)}</td>
-                    <td className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{getPassCount(sub)}</td>
-                    <td className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{getFailCount(sub)}</td>
+                    <td className="px-3 py-2.5 text-center text-sm font-semibold text-emerald-600 dark:text-emerald-400 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.pass_percentage || "0.00"}</td>
+                    <td className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.pass_count || 0}</td>
+                    <td className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.fail_count || 0}</td>
                     {["S", "A+", "A", "B+", "B", "C+", "C", "D", "P", "F"].map(g => (
-                      <td key={g} className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{getGradeCount(sub, g)}</td>
+                      <td key={g} className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.[g] || 0}</td>
                     ))}
-                    <td className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">0</td>
+                    <td className="px-3 py-2.5 text-center text-sm text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700">{analysisData?.subjectAnalysis?.[sub]?.FE_I || 0}</td>
                   </tr>
                 ))}
               </tbody>

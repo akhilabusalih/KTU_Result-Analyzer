@@ -16,9 +16,15 @@ import {
   FileJson,
   FileSpreadsheet,
   AlertCircle,
-  CheckCircle
+  CheckCircle,
+  Layers,
+  FileText,
+  Beaker,
+  Binary,
+  Rocket
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { subjectsApi } from '../api/client';
 
 interface Subject {
   id: string;
@@ -27,20 +33,15 @@ interface Subject {
   credits: number;
   semester: number;
   department: string;
-  type: 'Theory' | 'Practical' | 'Theory + Practical';
-  totalHours: number;
+  type: 'Theory' | 'Elective' | 'Lab' | 'Project';
+  scheme: number;
 }
 
 export function SubjectConfiguration() {
   const { isDarkMode, toggleDarkMode } = useTheme();
-  const [subjects, setSubjects] = React.useState<Subject[]>([
-    { id: '1', code: 'CS101', name: 'Data Structures', credits: 4, semester: 3, department: 'CSE', type: 'Theory + Practical', totalHours: 60 },
-    { id: '2', code: 'CS102', name: 'Database Management Systems', credits: 4, semester: 4, department: 'CSE', type: 'Theory + Practical', totalHours: 60 },
-    { id: '3', code: 'CS103', name: 'Operating Systems', credits: 3, semester: 5, department: 'CSE', type: 'Theory', totalHours: 45 },
-    { id: '4', code: 'CS104', name: 'Computer Networks', credits: 3, semester: 5, department: 'CSE', type: 'Theory', totalHours: 45 },
-    { id: '5', code: 'MA101', name: 'Linear Algebra', credits: 4, semester: 2, department: 'Mathematics', type: 'Theory', totalHours: 60 },
-    { id: '6', code: 'PH101', name: 'Physics Lab', credits: 2, semester: 1, department: 'Physics', type: 'Practical', totalHours: 30 },
-  ]);
+  const [subjects, setSubjects] = React.useState<Subject[]>([]);
+  const [stats, setStats] = React.useState({ total: 0, theory: 0, lab: 0, elective: 0, project: 0 });
+  const [isLoading, setIsLoading] = React.useState(true);
 
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
   const [editingSubject, setEditingSubject] = React.useState<Subject | null>(null);
@@ -61,31 +62,93 @@ export function SubjectConfiguration() {
     credits: 3,
     semester: 1,
     department: '',
-    type: 'Theory' as 'Theory' | 'Practical' | 'Theory + Practical',
-    totalHours: 45,
+    type: 'Theory' as 'Theory' | 'Elective' | 'Lab' | 'Project',
+    scheme: 2019,
   });
 
-  const handleAddSubject = () => {
-    const newSubject: Subject = {
-      id: Date.now().toString(),
-      ...formData,
-    };
-    setSubjects([...subjects, newSubject]);
-    setIsAddModalOpen(false);
-    resetForm();
-  };
-
-  const handleUpdateSubject = () => {
-    if (editingSubject) {
-      setSubjects(subjects.map(s => s.id === editingSubject.id ? { ...editingSubject, ...formData } : s));
-      setEditingSubject(null);
-      resetForm();
+  const fetchSubjects = async () => {
+    try {
+      setIsLoading(true);
+      const data = await subjectsApi.getSubjects();
+      
+      const mappedSubjects = data.subjects.map((s: any, index: number) => ({
+        id: s.subject_code + '_' + index,
+        code: s.subject_code,
+        name: s.subject_name,
+        credits: s.credit,
+        semester: s.semester,
+        department: s.department,
+        type: s.subject_type,
+        scheme: s.scheme_year
+      }));
+      setSubjects(mappedSubjects);
+      if (data.stats) {
+        setStats(data.stats);
+      }
+    } catch (error: any) {
+      console.error('Failed to fetch subjects:', error);
+      // Wait to see if error intercepts. If 401, client.ts will handle redirect.
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const handleDeleteSubject = (id: string) => {
+  React.useEffect(() => {
+    fetchSubjects();
+  }, []);
+
+  const handleAddSubject = async () => {
+    try {
+      const payload = {
+        subject_code: formData.code,
+        subject_name: formData.name,
+        credit: formData.credits,
+        semester: formData.semester,
+        scheme_year: formData.scheme,
+        department: formData.department,
+        subject_type: formData.type
+      };
+      await subjectsApi.createSubject(payload);
+      setIsAddModalOpen(false);
+      resetForm();
+      fetchSubjects();
+    } catch (error) {
+      console.error('Failed to create subject:', error);
+      alert('Failed to create subject. Please check constraints.');
+    }
+  };
+
+  const handleUpdateSubject = async () => {
+    if (editingSubject) {
+      try {
+        const payload = {
+          subject_name: formData.name,
+          credit: formData.credits,
+          semester: formData.semester,
+          scheme_year: formData.scheme,
+          department: formData.department,
+          subject_type: formData.type
+        };
+        await subjectsApi.updateSubject(editingSubject.code, payload);
+        setEditingSubject(null);
+        resetForm();
+        fetchSubjects();
+      } catch (error) {
+        console.error('Failed to update subject:', error);
+        alert('Failed to update subject.');
+      }
+    }
+  };
+
+  const handleDeleteSubject = async (id: string) => {
     if (confirm('Are you sure you want to delete this subject?')) {
-      setSubjects(subjects.filter(s => s.id !== id));
+      try {
+        await subjectsApi.deleteSubject(id);
+        fetchSubjects();
+      } catch (error) {
+        console.error('Failed to delete subject:', error);
+        alert('Failed to delete subject.');
+      }
     }
   };
 
@@ -98,7 +161,7 @@ export function SubjectConfiguration() {
       semester: subject.semester,
       department: subject.department,
       type: subject.type,
-      totalHours: subject.totalHours,
+      scheme: subject.scheme,
     });
   };
 
@@ -110,7 +173,7 @@ export function SubjectConfiguration() {
       semester: 1,
       department: '',
       type: 'Theory',
-      totalHours: 45,
+      scheme: 2019,
     });
   };
 
@@ -139,7 +202,7 @@ export function SubjectConfiguration() {
         else if (header === 'semester') subject.semester = parseInt(value) || 1;
         else if (header === 'department') subject.department = value;
         else if (header === 'type') subject.type = value as any;
-        else if (header === 'totalhours') subject.totalHours = parseInt(value) || 45;
+        else if (header === 'scheme') subject.scheme = parseInt(value) || 2019;
       });
       
       if (subject.code && subject.name) {
@@ -162,7 +225,7 @@ export function SubjectConfiguration() {
         semester: item.semester || 1,
         department: item.department || '',
         type: item.type || 'Theory',
-        totalHours: item.totalHours || 45,
+        scheme: item.scheme || 2019,
       })).filter(s => s.code && s.name);
     } catch (error) {
       throw new Error('Invalid JSON format');
@@ -221,11 +284,30 @@ export function SubjectConfiguration() {
     setIsDragging(false);
   };
 
-  const confirmImport = () => {
-    setSubjects([...subjects, ...importPreviewData]);
-    setIsImportModalOpen(false);
-    setImportPreviewData([]);
-    setImportError(null);
+  const confirmImport = async () => {
+    try {
+      const mappedData = importPreviewData.map(item => ({
+        subject_code: item.code,
+        subject_name: item.name,
+        credit: item.credits,
+        semester: item.semester,
+        scheme_year: item.scheme,
+        department: item.department,
+        subject_type: item.type
+      }));
+      
+      const blob = new Blob([JSON.stringify(mappedData)], { type: 'application/json' });
+      const file = new File([blob], 'import.json', { type: 'application/json' });
+      
+      await subjectsApi.importSubjects(file);
+      setIsImportModalOpen(false);
+      setImportPreviewData([]);
+      setImportError(null);
+      fetchSubjects();
+    } catch (error) {
+      console.error('Import failed', error);
+      alert('Import failed check logs.');
+    }
   };
 
   const closeImportModal = () => {
@@ -235,19 +317,22 @@ export function SubjectConfiguration() {
   };
 
   const filteredSubjects = subjects.filter(subject => {
-    const matchesSearch = subject.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                         subject.code.toLowerCase().includes(searchQuery.toLowerCase());
+    const searchLower = searchQuery.toLowerCase();
+    const matchesSearch = !searchLower || 
+                          (subject.name || '').toLowerCase().includes(searchLower) || 
+                          (subject.code || '').toLowerCase().includes(searchLower);
+    
     const matchesDepartment = filterDepartment === 'all' || subject.department === filterDepartment;
-    const matchesSemester = filterSemester === 'all' || subject.semester.toString() === filterSemester;
+    
+    // Ensure both are treated as strings before comparing
+    const matchesSemester = filterSemester === 'all' || String(subject.semester) === filterSemester;
+    
     return matchesSearch && matchesDepartment && matchesSemester;
   });
 
-  const stats = {
-    total: subjects.length,
-    theory: subjects.filter(s => s.type === 'Theory').length,
-    practical: subjects.filter(s => s.type === 'Practical').length,
-    hybrid: subjects.filter(s => s.type === 'Theory + Practical').length,
-  };
+  const availableDepartments = React.useMemo(() => {
+    return Array.from(new Set(subjects.map(s => s.department))).filter(Boolean).sort();
+  }, [subjects]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors">
@@ -299,107 +384,64 @@ export function SubjectConfiguration() {
           </div>
 
           {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={`p-4 rounded-xl ${
-                isDarkMode 
-                  ? 'bg-gray-900 border border-gray-800' 
-                  : 'bg-white shadow-md'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center">
-                  <BookOpen className="w-5 h-5 text-white" />
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
+            {[
+              { label: 'Total Subjects', count: stats.total, icon: Layers, color: 'blue', delay: 0 },
+              { label: 'Theory', count: stats.theory, icon: FileText, color: 'emerald', delay: 0.05 },
+              { label: 'Lab', count: stats.lab, icon: Beaker, color: 'purple', delay: 0.1 },
+              { label: 'Elective', count: stats.elective, icon: Binary, color: 'amber', delay: 0.15 },
+              { label: 'Project', count: stats.project, icon: Rocket, color: 'rose', delay: 0.2 }
+            ].map((item, idx) => (
+              <motion.div
+                key={idx}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: item.delay }}
+                whileHover={{ y: -5, transition: { duration: 0.2 } }}
+                className={`group relative p-4 rounded-2xl overflow-hidden transition-all duration-300 ${
+                  isDarkMode 
+                    ? 'bg-gray-900/40 border border-gray-800/50 hover:border-blue-500/50 backdrop-blur-xl' 
+                    : 'bg-white/80 border border-white hover:border-blue-200 shadow-xl shadow-gray-200/50 backdrop-blur-md'
+                }`}
+              >
+                <div className={`absolute -right-4 -bottom-4 w-20 h-20 rounded-full opacity-10 transition-transform duration-500 group-hover:scale-150 ${
+                  item.color === 'blue' ? 'bg-blue-500' :
+                  item.color === 'emerald' ? 'bg-emerald-500' :
+                  item.color === 'purple' ? 'bg-purple-500' :
+                  item.color === 'amber' ? 'bg-amber-500' : 'bg-rose-500'
+                }`} />
+                
+                <div className="flex items-center gap-4 relative z-10">
+                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 shadow-lg ${
+                    item.color === 'blue' ? 'bg-gradient-to-br from-blue-500 to-indigo-600 shadow-blue-500/20' :
+                    item.color === 'emerald' ? 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-500/20' :
+                    item.color === 'purple' ? 'bg-gradient-to-br from-purple-500 to-fuchsia-600 shadow-purple-500/20' :
+                    item.color === 'amber' ? 'bg-gradient-to-br from-amber-400 to-orange-600 shadow-amber-500/20' :
+                    'bg-gradient-to-br from-rose-500 to-pink-600 shadow-rose-500/20'
+                  }`}>
+                    <item.icon className="w-6 h-6 text-white" />
+                  </div>
+                  <div>
+                    <h3 className={`text-2xl font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                      {item.count}
+                    </h3>
+                    <p className={`text-xs font-semibold uppercase tracking-wider ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                      {item.label}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <h3 className={`text-2xl font-bold mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                {stats.total}
-              </h3>
-              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                Total Subjects
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.05 }}
-              className={`p-4 rounded-xl ${
-                isDarkMode 
-                  ? 'bg-gray-900 border border-gray-800' 
-                  : 'bg-white shadow-md'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center">
-                  <GraduationCap className="w-5 h-5 text-white" />
-                </div>
-              </div>
-              <h3 className={`text-2xl font-bold mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                {stats.theory}
-              </h3>
-              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                Theory Subjects
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className={`p-4 rounded-xl ${
-                isDarkMode 
-                  ? 'bg-gray-900 border border-gray-800' 
-                  : 'bg-white shadow-md'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center">
-                  <Clock className="w-5 h-5 text-white" />
-                </div>
-              </div>
-              <h3 className={`text-2xl font-bold mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                {stats.practical}
-              </h3>
-              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                Practical Subjects
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.15 }}
-              className={`p-4 rounded-xl ${
-                isDarkMode 
-                  ? 'bg-gray-900 border border-gray-800' 
-                  : 'bg-white shadow-md'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center">
-                  <BookOpen className="w-5 h-5 text-white" />
-                </div>
-              </div>
-              <h3 className={`text-2xl font-bold mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                {stats.hybrid}
-              </h3>
-              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                Theory + Practical
-              </p>
-            </motion.div>
+              </motion.div>
+            ))}
           </div>
 
           {/* Search and Filter Bar */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className={`p-4 rounded-2xl mb-6 ${
+            className={`p-4 rounded-2xl mb-6 backdrop-blur-md ${
               isDarkMode 
-                ? 'bg-gray-900 border border-gray-800' 
-                : 'bg-white shadow-lg'
+                ? 'bg-gray-900/60 border border-gray-800' 
+                : 'bg-white/80 border border-gray-100 shadow-xl shadow-gray-200/20'
             }`}
           >
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -421,7 +463,8 @@ export function SubjectConfiguration() {
               <select
                 value={filterDepartment}
                 onChange={(e) => setFilterDepartment(e.target.value)}
-                title="Filter by department"
+                title="Filter by Department"
+                aria-label="Filter by Department"
                 className={`px-4 py-3 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white hover:border-gray-600'
@@ -429,16 +472,18 @@ export function SubjectConfiguration() {
                 }`}
               >
                 <option value="all">All Departments</option>
-                <option value="CSE">Computer Science</option>
-                <option value="Mathematics">Mathematics</option>
-                <option value="Physics">Physics</option>
-                <option value="Electronics">Electronics</option>
+                {availableDepartments.map(dept => (
+                  <option key={dept} value={dept}>
+                    {dept === 'ALL' ? 'General / All' : dept}
+                  </option>
+                ))}
               </select>
 
               <select
                 value={filterSemester}
                 onChange={(e) => setFilterSemester(e.target.value)}
-                title="Filter by semester"
+                title="Filter by Semester"
+                aria-label="Filter by Semester"
                 className={`px-4 py-3 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white hover:border-gray-600'
@@ -517,8 +562,10 @@ export function SubjectConfiguration() {
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                           subject.type === 'Theory' 
                             ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                            : subject.type === 'Practical'
+                            : subject.type === 'Lab'
                             ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
+                            : subject.type === 'Elective'
+                            ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
                             : 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400'
                         }`}>
                           {subject.type}
@@ -530,10 +577,12 @@ export function SubjectConfiguration() {
                       <td className={`px-6 py-4 whitespace-nowrap text-right text-sm`}>
                         <div className="flex items-center justify-end gap-2">
                           <motion.button
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.9 }}
-                            onClick={() => openEditModal(subject)}
-                            className={`p-2 rounded-lg transition-colors ${
+                             whileHover={{ scale: 1.1 }}
+                             whileTap={{ scale: 0.9 }}
+                             onClick={() => openEditModal(subject)}
+                             title="Edit subject"
+                             aria-label="Edit subject"
+                             className={`p-2 rounded-lg transition-colors ${
                               isDarkMode
                                 ? 'hover:bg-gray-800 text-blue-400'
                                 : 'hover:bg-blue-50 text-blue-600'
@@ -542,10 +591,12 @@ export function SubjectConfiguration() {
                             <Edit2 className="w-4 h-4" />
                           </motion.button>
                           <motion.button
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.9 }}
-                            onClick={() => handleDeleteSubject(subject.id)}
-                            className={`p-2 rounded-lg transition-colors ${
+                             whileHover={{ scale: 1.1 }}
+                             whileTap={{ scale: 0.9 }}
+                             onClick={() => handleDeleteSubject(subject.code)}
+                             title="Delete subject"
+                             aria-label="Delete subject"
+                             className={`p-2 rounded-lg transition-colors ${
                               isDarkMode
                                 ? 'hover:bg-gray-800 text-red-400'
                                 : 'hover:bg-red-50 text-red-600'
@@ -589,7 +640,8 @@ export function SubjectConfiguration() {
                 </h2>
                 <button
                   onClick={closeModal}
-                  title="Close"
+                  title="Close modal"
+                  aria-label="Close modal"
                   className={`p-2 rounded-lg transition-colors ${
                     isDarkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-600'
                   }`}
@@ -658,6 +710,7 @@ export function SubjectConfiguration() {
                     value={formData.type}
                     onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
                     title="Subject Type"
+                    aria-label="Subject Type"
                     className={`w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDarkMode
                         ? 'bg-gray-800 border-gray-700 text-white'
@@ -665,8 +718,9 @@ export function SubjectConfiguration() {
                     }`}
                   >
                     <option value="Theory">Theory</option>
-                    <option value="Practical">Practical</option>
-                    <option value="Theory + Practical">Theory + Practical</option>
+                    <option value="Elective">Elective</option>
+                    <option value="Lab">Lab</option>
+                    <option value="Project">Project</option>
                   </select>
                 </div>
 
@@ -678,6 +732,7 @@ export function SubjectConfiguration() {
                     value={formData.semester}
                     onChange={(e) => setFormData({ ...formData, semester: parseInt(e.target.value) })}
                     title="Semester"
+                    aria-label="Semester"
                     className={`w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDarkMode
                         ? 'bg-gray-800 border-gray-700 text-white'
@@ -699,6 +754,7 @@ export function SubjectConfiguration() {
                     value={formData.credits}
                     onChange={(e) => setFormData({ ...formData, credits: parseInt(e.target.value) })}
                     title="Credits"
+                    placeholder="e.g., 3"
                     className={`w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDarkMode
                         ? 'bg-gray-800 border-gray-700 text-white'
@@ -711,21 +767,19 @@ export function SubjectConfiguration() {
 
                 <div className="col-span-2">
                   <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                    Total Hours
+                    Scheme
                   </label>
                   <input
                     type="number"
-                    value={formData.totalHours}
-                    onChange={(e) => setFormData({ ...formData, totalHours: parseInt(e.target.value) })}
-                    title="Total Hours"
+                    value={formData.scheme}
+                    onChange={(e) => setFormData({ ...formData, scheme: parseInt(e.target.value) })}
+                    title="Scheme"
+                    placeholder="e.g., 2019"
                     className={`w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                       isDarkMode
                         ? 'bg-gray-800 border-gray-700 text-white'
                         : 'bg-white border-gray-300 text-gray-900'
                     }`}
-                    min="15"
-                    max="120"
-                    step="15"
                   />
                 </div>
               </div>
@@ -788,7 +842,8 @@ export function SubjectConfiguration() {
                 </div>
                 <button
                   onClick={closeImportModal}
-                  title="Close"
+                  title="Close import modal"
+                  aria-label="Close import modal"
                   className={`p-2 rounded-lg transition-colors ${
                     isDarkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-600'
                   }`}
@@ -829,8 +884,8 @@ export function SubjectConfiguration() {
                     type="file"
                     accept=".json,.csv"
                     onChange={handleFileInputChange}
-                    className="hidden"
                     title="Upload subject data file"
+                    className="hidden"
                   />
                   <motion.button
                     whileHover={{ scale: 1.02 }}
@@ -933,8 +988,10 @@ export function SubjectConfiguration() {
                               <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                                 subject.type === 'Theory' 
                                   ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                                  : subject.type === 'Practical'
+                                  : subject.type === 'Lab'
                                   ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
+                                  : subject.type === 'Elective'
+                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
                                   : 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400'
                               }`}>
                                 {subject.type}

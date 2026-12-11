@@ -55,9 +55,9 @@ export function AIInsights({ isDarkMode }: AIInsightsProps) {
       </div>
       
       <div className="grid grid-cols-3 gap-4">
-        {insights.map((insight, index) => (
+        {insights.map((insight) => (
           <div 
-            key={index} 
+            key={insight.title} 
             className={`${insight.color} ${isDarkMode ? insight.darkColor : ''} border ${insight.borderColor} ${isDarkMode ? insight.darkBorderColor : ''} rounded-lg p-3`}
           >
             <div className="flex items-start gap-2">

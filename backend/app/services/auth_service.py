@@ -50,3 +50,52 @@ async def handle_google_callback(code: str):
         "token": token,
         "user": user_info
     }
+
+from app.core.security import get_password_hash, verify_password
+
+async def signup_user_service(user_data: dict):
+    db = get_database()
+    users = db["users"]
+
+    # Check if user exists
+    if users.find_one({"email": user_data["email"]}):
+        return {"error": "Email already registered"}
+
+    # Hash password
+    hashed_password = get_password_hash(user_data["password"])
+
+    new_user = {
+        "email": user_data["email"],
+        "name": user_data["name"],
+        "password": hashed_password,
+        "created_at": datetime.utcnow()
+    }
+    
+    users.insert_one(new_user)
+    
+    token = create_token({"email": user_data["email"]})
+    return {
+        "message": "Signup successful",
+        "token": token,
+        "user": {"email": user_data["email"], "name": user_data["name"]}
+    }
+
+async def login_user_service(credentials: dict):
+    db = get_database()
+    users = db["users"]
+
+    user = users.find_one({"email": credentials["email"]})
+    
+    if not user or not user.get("password"):
+        return {"error": "Invalid email or password"}
+
+    if not verify_password(credentials["password"], user["password"]):
+        return {"error": "Invalid email or password"}
+
+    token = create_token({"email": user["email"]})
+    
+    return {
+        "message": "Login successful",
+        "token": token,
+        "user": {"email": user["email"], "name": user.get("name")}
+    }

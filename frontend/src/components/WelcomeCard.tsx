@@ -1,12 +1,16 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { TrendingUp, Users, Award, AlertCircle, ChevronRight } from 'lucide-react';
+import { TrendingUp, Users, Award } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 interface WelcomeCardProps {
   isDarkMode: boolean;
 }
 
 export function WelcomeCard({ isDarkMode }: WelcomeCardProps) {
+  const { user } = useAuth();
+  const displayName = user?.name || 'User';
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -25,7 +29,7 @@ export function WelcomeCard({ isDarkMode }: WelcomeCardProps) {
             transition={{ delay: 0.2 }}
             className="text-3xl font-bold text-white mb-2 flex items-center gap-3"
           >
-            Welcome back, Dr. Sujithra 👋
+            Welcome back, {displayName} 👋
           </motion.h1>
           <motion.p 
             initial={{ opacity: 0, x: -20 }}

@@ -61,7 +61,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.drawing.image import Image as XLImage
 
 #---------------assist file--------------------------------------
-from utils.subject_utils import build_course_map
+from app.core.utils.subject_utils import build_course_map
 
 # ═══════════════════════════════════════════════════════════════
 # SHARED DESIGN TOKENS
@@ -95,6 +95,30 @@ FAIL_GRADES = {"F", "FE", "ABSENT"}
 # Columns that are NEVER subjects — strict exclusion set  (FIX #2)
 METADATA_COLS = {"S.No", "Register No", "Student Name", "SGPA", "Arrear"}
 
+# ═══════════════════════════════════════════════════════════════
+# FOR SUMMARY STATISTICS
+# ═══════════════════════════════════════════════════════════════
+def compute_summary_stats(df):
+    total_students = len(df)
+
+    # 🔥 arrear logic (same as we fixed earlier)
+    subject_cols = [
+        col for col in df.columns
+        if col not in ["Student Name", "SGPA", "Arrear"]
+    ]
+
+    def has_arrear(row):
+        for col in subject_cols:
+            if row[col] in ["F", "FE", "ABSENT"]:
+                return True
+        return False
+
+    failed = df.apply(has_arrear, axis=1).sum()
+    passed = total_students - failed
+
+    pass_pct = round((passed / total_students) * 100, 2) if total_students else 0
+
+    return total_students, failed, passed, pass_pct
 
 # ═══════════════════════════════════════════════════════════════
 # SHARED PREPROCESSING  (FIX #1 #2 #4 #5 #10 #11 #12)
@@ -235,7 +259,7 @@ def generate_pdf_report(
     # ── Decide page orientation ───────────────────────────────
     PAGE = landscape(A4) if len(subj_cols) > 8 else A4
     LM, RM = 0.45 * inch, 0.45 * inch
-    TM, BM = 0.45 * inch, 0.55 * inch
+    TM, BM = 0.2 * inch, 0.25 * inch
     AW = PAGE[0] - LM - RM
 
     # ── Colour aliases ────────────────────────────────────────
@@ -247,14 +271,14 @@ def generate_pdf_report(
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(_c("#64748B"))
-        canvas.drawString(LM, BM * 0.42,
+        canvas.drawString(LM, 0.15 * inch,
             "APJ Abdul Kalam Technological University  ·  "
             "Carmel College of Engineering and Technology")
-        canvas.drawRightString(PAGE[0] - RM, BM * 0.42, f"Page {doc.page}")
+        canvas.drawRightString(PAGE[0] - RM, 0.15 * inch, f"Page {doc.page}")
         if doc.page > 1:
             canvas.setStrokeColor(MGRAY)
             canvas.setLineWidth(0.4)
-            canvas.line(LM, PAGE[1] - TM * 0.6, PAGE[0] - RM, PAGE[1] - TM * 0.6)
+            canvas.line(LM, PAGE[1] - (TM * 0.5), PAGE[0] - RM, PAGE[1] - (TM * 0.5))
         canvas.restoreState()
 
     doc = SimpleDocTemplate(
@@ -545,6 +569,38 @@ def generate_pdf_report(
                      hAlign="LEFT", repeatRows=1)
     stud_tbl.setStyle(TableStyle(base_style + rs))
     els.append(stud_tbl)
+    els.append(Spacer(1, 8))
+
+    # ══════════════════════════════════
+    # § 5 SUMMARY SECTION
+    # ══════════════════════════════════
+    els += section("SUMMARY")
+    total_students, failed, passed, pass_pct = compute_summary_stats(df)
+    
+    # Value-only colour styles — label column uses ov_key (dark), only the number cell is coloured
+    _sv_blue  = ParagraphStyle("SumValBlue",  parent=ov_val, textColor=_c("#1E3A8A"))   # Total students  → navy blue
+    _sv_red   = ParagraphStyle("SumValRed",   parent=ov_val, textColor=_c("#DC2626"))   # Failed          → red
+    _sv_green = ParagraphStyle("SumValGreen", parent=ov_val, textColor=_c("#16A34A"))   # Passed          → green
+    _sv_dgrn  = ParagraphStyle("SumValDGrn",  parent=ov_val, textColor=_c("#166534"))   # Pass %          → dark green
+
+    summary_data = [
+        [Paragraph("Total Students",                                     ov_key), Paragraph(str(total_students), _sv_blue)],
+        [Paragraph("Total Failed (students having one or more arrears)",  ov_key), Paragraph(str(failed),         _sv_red)],
+        [Paragraph("Total Passed (students having no arrears)",           ov_key), Paragraph(str(passed),         _sv_green)],
+        [Paragraph("Pass Percentage",                                     ov_key), Paragraph(f"{pass_pct}%",      _sv_dgrn)],
+    ]
+
+    summary_table = Table(summary_data, colWidths=[AW * 0.60, AW * 0.20], hAlign="LEFT")
+    summary_table.setStyle(TableStyle([
+        ("GRID",           (0, 0), (-1, -1), 0.5, MGRAY),
+        ("ROWBACKGROUNDS", (0, 0), (-1, -1), [rl.white, LGRAY]),
+        ("TOPPADDING",     (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING",  (0, 0), (-1, -1), 6),
+        ("LEFTPADDING",    (0, 0), (0, -1),  8),
+        ("VALIGN",         (0, 0), (-1, -1), "MIDDLE"),
+        ("LINEBELOW",      (0, -1), (-1, -1), 1.5, BLUE),
+    ]))
+    els.append(summary_table)
     els.append(Spacer(1, 8))
 
     # ══════════════════════════════════
@@ -970,6 +1026,46 @@ def generate_excel_report(
     r += 1; ws.row_dimensions[r - 1].height = 6
 
     # ══════════════════════════════════
+    # BLOCK 4.5 — SUMMARY
+    # ══════════════════════════════════
+    total_students_xl, failed_xl, passed_xl, pass_pct_xl = compute_summary_stats(df)
+
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=TC)
+    sl_sum = ws.cell(row=r, column=1, value="SUMMARY")
+    sl_sum.font      = Font(name="Calibri", size=10, bold=True, color="1E3A8A")
+    sl_sum.alignment = Alignment(horizontal="left", vertical="center")
+    sl_sum.border    = Border(bottom=Side(style="thin", color="3B82F6"))
+    ws.row_dimensions[r].height = 16
+    r += 1
+
+    summary_rows_xl = [
+        ("Total Students",                                    total_students_xl, "1E3A8A"),  # blue
+        ("Total Failed (students having one or more arrears)", failed_xl,        "DC2626"),  # red
+        ("Total Passed (students having no arrears)",          passed_xl,        "16A34A"),  # green
+        ("Pass Percentage",                                   f"{pass_pct_xl}%", "166534"),  # dark green
+    ]
+
+    for i, (lbl, val, vc) in enumerate(summary_rows_xl):
+        bg = "F8FAFC" if i % 2 == 0 else "FFFFFF"
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=LBL_W)
+        cl = ws.cell(row=r, column=1, value=lbl)
+        cl.font      = Font(name="Calibri", size=9.5, bold=True, color="0F172A")
+        cl.fill      = PatternFill("solid", fgColor=bg)
+        cl.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        cl.border    = bdr()
+        ws.merge_cells(start_row=r, start_column=LBL_W+1,
+                       end_row=r, end_column=LBL_W+VAL_W)
+        cv_s = ws.cell(row=r, column=LBL_W+1, value=val)
+        cv_s.font      = Font(name="Calibri", size=9.5, bold=True, color=vc)
+        cv_s.fill      = PatternFill("solid", fgColor=bg)
+        cv_s.alignment = Alignment(horizontal="center", vertical="center")
+        cv_s.border    = bdr()
+        ws.row_dimensions[r].height = 16
+        r += 1
+
+    r += 1; ws.row_dimensions[r - 1].height = 6
+
+    # ══════════════════════════════════
     # BLOCK 5 — TOP PERFORMERS  (FIX #9)
     # ══════════════════════════════════
     ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=TC)
@@ -1265,6 +1361,9 @@ def generate_html_report(
     batch_row = (f"<tr><td class='meta-key'>Batch</td>"
                  f"<td class='meta-sep'>:</td><td>{batch}</td></tr>" if batch else "")
 
+    # Summary stats for the summary section
+    total_students_html, failed_html, passed_html, pass_pct_html = compute_summary_stats(df)
+
     html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1386,6 +1485,14 @@ body{{font-family:'Segoe UI',Helvetica,Arial,sans-serif;
 <thead><tr>{sno_th}{id_th}{subj_th}{tail_th}</tr></thead>
 <tbody>{student_rows}</tbody>
 </table>
+
+<div class="sect-title">SUMMARY</div>
+<table class="ov-table" style="width:70%;"><tbody>
+  <tr><td class="ov-key">Total Students</td><td class="ov-val" style="color:#1E3A8A;">{total_students_html}</td></tr>
+  <tr><td class="ov-key">Total Failed (students having one or more arrears)</td><td class="ov-val" style="color:#DC2626;">{failed_html}</td></tr>
+  <tr><td class="ov-key">Total Passed (students having no arrears)</td><td class="ov-val" style="color:#16A34A;">{passed_html}</td></tr>
+  <tr><td class="ov-key">Pass Percentage</td><td class="ov-val" style="color:#166534;">{pass_pct_html}%</td></tr>
+</tbody></table>
 
 <div class="sect-title">TOP PERFORMERS</div>
 <table class="top-tbl">

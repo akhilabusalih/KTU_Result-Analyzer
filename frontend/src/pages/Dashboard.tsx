@@ -1,6 +1,4 @@
-// src/pages/Dashboard.tsx
-
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Sidebar } from '../components/Sidebar';
 import { ModernNavbar } from '../components/ModernNavbar';
 import { WelcomeCard } from '../components/WelcomeCard';
@@ -9,25 +7,31 @@ import { ModernPerformanceChart } from '../components/ModernPerformanceChart';
 import { SubjectScores } from '../components/SubjectScores';
 import { TopPerformers } from '../components/TopPerformers';
 import { ChatBot } from '../components/ChatBot';
-import { MessageCircle } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useTheme } from '../context/ThemeContext';
-// >>>>>> ADD THIS LINE <<<<<<
-import { apiFetch } from '../utils/api';
+import { usersApi } from '../api/client';
+import { motion, AnimatePresence } from 'motion/react';
+import { AlertCircle, ArrowRight } from 'lucide-react';
+import { useNavigate, Link } from 'react-router';
 
 export function Dashboard() {
   const [isChatOpen, setIsChatOpen] = React.useState(false);
   const { isDarkMode, toggleDarkMode } = useTheme();
+  const [showProfileAlert, setShowProfileAlert] = React.useState(false);
+  const navigate = useNavigate();
 
-  // >>>>>> AUTH INTEGRATION STATE <<<<<<
-  const [userInfo, setUserInfo] = useState<any>(null);
-  const [authError, setAuthError] = useState<string>("");
-
-  // >>>>>> CALL PROTECTED ROUTE ON LOAD <<<<<<
-  useEffect(() => {
-    apiFetch<{ user: any }>('/protected')
-      .then(data => setUserInfo(data.user))
-      .catch(err => setAuthError(err.message));
+  React.useEffect(() => {
+    async function checkProfile() {
+      try {
+        const res = await usersApi.getMe();
+        // Check if role or bio is missing to consider profile "incomplete"
+        if (!res.profile?.role || !res.profile?.bio) {
+          setShowProfileAlert(true);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    checkProfile();
   }, []);
 
   return (
@@ -38,19 +42,43 @@ export function Dashboard() {
         <ModernNavbar isDarkMode={isDarkMode} onToggleDarkMode={toggleDarkMode} />
         
         <main className="p-6 max-w-[1600px] mx-auto">
-          {/* >>>>>> AUTH STATUS CARD <<<<<< */}
-          <div className="mb-6">
-            {userInfo && (
-              <div className="rounded-xl bg-green-100 text-green-900 px-4 py-2 mb-2 shadow">
-                <strong>Logged in as:</strong> {userInfo.email}
-              </div>
+          {/* Profile Alert */}
+          <AnimatePresence>
+            {showProfileAlert && (
+              <motion.div
+                initial={{ opacity: 0, y: -20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+                className="mb-6 relative overflow-hidden rounded-2xl"
+              >
+                <div className="absolute inset-0 bg-gradient-to-r from-blue-600 to-indigo-600 opacity-10 dark:opacity-20"></div>
+                <div className={`p-4 border shadow-sm rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  isDarkMode ? 'bg-gray-800/80 border-blue-900/50' : 'bg-blue-50/80 border-blue-100'
+                }`}>
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center flex-shrink-0">
+                      <AlertCircle className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                    </div>
+                    <div>
+                      <h3 className={`font-semibold ${isDarkMode ? 'text-blue-400' : 'text-blue-900'}`}>
+                        Complete Your Profile
+                      </h3>
+                      <p className={`text-sm ${isDarkMode ? 'text-blue-200' : 'text-blue-700'}`}>
+                        You have missing information. Please add your professional details to get the best experience!
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/dashboard/profile"
+                    className="whitespace-nowrap px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg flex items-center gap-2 transition-colors self-start sm:self-auto shadow-md shadow-blue-500/20 z-50 cursor-pointer"
+                  >
+                    Setup Profile <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </motion.div>
             )}
-            {authError && (
-              <div className="rounded-xl bg-red-100 text-red-900 px-4 py-2 mb-2 shadow">
-                <strong>Auth Error:</strong> {authError}
-              </div>
-            )}
-          </div>
+          </AnimatePresence>
+
           {/* Welcome Card */}
           <WelcomeCard isDarkMode={isDarkMode} />
 
@@ -71,11 +99,8 @@ export function Dashboard() {
         </main>
       </div>
 
-      {/* Floating Chat Button */}
-      {!isChatOpen && (
-        null
-      )}
-      
+      {/* Floating Chat Button — rendered by ChatBot when isOpen=false */}
+
       <ChatBot isOpen={isChatOpen} onToggle={() => setIsChatOpen(!isChatOpen)} isDarkMode={isDarkMode} />
     </div>
   );

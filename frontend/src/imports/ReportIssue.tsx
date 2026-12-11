@@ -87,7 +87,6 @@ export function ReportIssue({ isOpen, onClose }: ReportIssueProps) {
             <button
               onClick={onClose}
               className="w-9 h-9 rounded-lg hover:bg-white/20 transition-colors flex items-center justify-center"
-              title="Close"
             >
               <X className="w-5 h-5 text-white" />
             </button>
@@ -169,7 +168,6 @@ export function ReportIssue({ isOpen, onClose }: ReportIssueProps) {
                       accept="image/*,video/*"
                       onChange={handleFileUpload}
                       className="hidden"
-                      title="Upload screenshot or video"
                     />
                     <button
                       type="button"
@@ -209,7 +207,6 @@ export function ReportIssue({ isOpen, onClose }: ReportIssueProps) {
                             type="button"
                             onClick={() => removeFile(index)}
                             className="ml-2 w-7 h-7 rounded-lg bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 flex items-center justify-center text-red-600 dark:text-red-400 transition-colors flex-shrink-0"
-                            title="Remove file"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>

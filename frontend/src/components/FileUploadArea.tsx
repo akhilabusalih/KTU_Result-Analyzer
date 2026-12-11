@@ -11,12 +11,17 @@ import {
   SelectValue,
 } from "./ui/select";
 import { Button } from "./ui/button";
+import { FilePreviewModal, isPreviewSupported } from "./FilePreviewModal";
+
+import { analysisApi } from "../api/client";
 
 interface FileUploadAreaProps {
-  onAnalyze: (files: File[], department: string, detailedAnalysis: boolean) => void;
+  onAnalyze: (files: File[], department: string, detailedAnalysis: boolean, uploadMetadata?: any) => void;
 }
 
 export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
+  const [uploadMetadata, setUploadMetadata] = useState<any>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [department, setDepartment] = useState<string>("");
   const [detailedAnalysis, setDetailedAnalysis] = useState(true);
@@ -25,6 +30,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [step, setStep] = useState<"upload" | "configure">("upload");
   const [uploadComplete, setUploadComplete] = useState<Set<number>>(new Set());
+  const [previewFile, setPreviewFile] = useState<File | null>(null);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -37,7 +43,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
   }, []);
 
   const validateFile = (file: File): { valid: boolean; error?: string } => {
-    const validExtensions = ['.pdf', '.xlsx', '.xls', '.csv'];
+    const validExtensions = ['.pdf', '.xlsx', '.xls', '.csv', '.docx', '.doc', '.html', '.htm'];
     const maxSize = 50 * 1024 * 1024;
     
     const extension = '.' + file.name.split('.').pop()?.toLowerCase();
@@ -45,7 +51,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
     if (!validExtensions.includes(extension)) {
       return {
         valid: false,
-        error: `"${file.name}" is not supported. Use PDF, CSV, or Excel files.`
+        error: `"${file.name}" is not supported. Use PDF, CSV, Excel, Word, or HTML files.`
       };
     }
     
@@ -85,7 +91,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
     }
   }, []);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const files = Array.from(e.target.files);
       const validFiles: File[] = [];
@@ -106,6 +112,18 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
       
       if (validFiles.length > 0) {
         setSelectedFiles((prev) => [...prev, ...validFiles]);
+        
+        // 🚀 Real Phase 1 Upload
+        try {
+          setIsUploading(true);
+          const meta = await analysisApi.uploadPublic(validFiles[0]);
+          setUploadMetadata(meta);
+        } catch (err: any) {
+          setErrorMessage("Failed to upload file to storage.");
+          setShowError(true);
+        } finally {
+          setIsUploading(false);
+        }
       }
     }
     e.target.value = "";
@@ -161,10 +179,13 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
       return;
     }
     
-    if (selectedFiles.length > 0 && department) {
+    if (selectedFiles.length > 0 && department && uploadMetadata) {
       setShowError(false);
       setErrorMessage("");
-      onAnalyze(selectedFiles, department, detailedAnalysis);
+      onAnalyze(selectedFiles, department, detailedAnalysis, uploadMetadata);
+    } else if (!uploadMetadata && !isUploading) {
+        setErrorMessage("Upload pending or failed. Please try again.");
+        setShowError(true);
     }
   };
 
@@ -251,9 +272,18 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
         
         <ChevronRight className="w-4 h-4 text-gray-400" />
         
-        <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 border-2 border-gray-300">
+        <div 
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 border-2 border-gray-300"
+          title="Step 3: View Results"
+        >
           <div className="w-7 h-7 rounded-lg bg-gray-400 flex items-center justify-center">
-            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg 
+              className="w-4 h-4 text-white" 
+              fill="none" 
+              stroke="currentColor" 
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
           </div>
@@ -280,8 +310,8 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                   setShowError(false);
                   setErrorMessage("");
                 }}
+                title="Dismiss"
                 className="text-red-600 dark:text-red-400 hover:text-red-800"
-                title="Dismiss error"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -309,7 +339,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                 type="file"
                 id="file-upload"
                 className="hidden"
-                accept=".xlsx,.xls,.csv,.pdf"
+                accept=".xlsx,.xls,.csv,.pdf,.docx,.doc,.html,.htm"
                 onChange={handleFileSelect}
                 multiple
               />
@@ -329,7 +359,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                   {isDragging ? "Drop your file(s) here" : "Drop your file(s) here, or Browse"}
                 </p>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                  Supports: PDF, CSV, Excel — Max file size 50MB
+                  Supports: PDF, CSV, Excel, Word, HTML — Max file size 50MB
                 </p>
                 
                 {!isDragging && (
@@ -363,10 +393,14 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                       initial={{ opacity: 0, x: -20 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: index * 0.1 }}
-                      className="bg-gray-50 dark:bg-gray-900 border-2 border-gray-200 dark:border-gray-700 rounded-xl p-4 hover:border-blue-300 dark:hover:border-blue-600 transition-all group"
+                      className={`bg-gray-50 dark:bg-gray-900 border-2 border-gray-200 dark:border-gray-700 rounded-xl p-4 hover:border-blue-300 dark:hover:border-blue-600 transition-all group ${isPreviewSupported(file) ? 'cursor-pointer' : ''}`}
+                      onClick={() => isPreviewSupported(file) && setPreviewFile(file)}
+                      title={isPreviewSupported(file) ? "Click to preview file" : undefined}
                     >
                       <div className="flex items-center gap-3">
-                        <div className={`${getFileIconColor(file)} p-3 rounded-xl shadow-md flex-shrink-0`}>
+                        <div
+                          className={`${getFileIconColor(file)} p-3 rounded-xl shadow-md flex-shrink-0`}
+                        >
                           {isPdfFile(file) ? (
                             <FileText className="w-5 h-5" />
                           ) : (
@@ -400,7 +434,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                         {uploadComplete.has(index) && (
                           <div className="flex items-center gap-2">
                             <button
-                              onClick={() => handleRemoveFile(index)}
+                              onClick={(e) => { e.stopPropagation(); handleRemoveFile(index); }}
                               className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-all"
                               title="Remove file"
                             >
@@ -465,7 +499,6 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                       <button
                         onClick={() => handleRemoveFile(index)}
                         className="ml-2 text-green-700 dark:text-green-400 hover:text-red-600 transition-colors"
-                        title="Remove file"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -478,7 +511,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                 <Label htmlFor="department" className="text-sm font-semibold text-gray-900 dark:text-white mb-2 block">
                   Select Department <span className="text-red-500">*</span>
                 </Label>
-                <Select value={department} onValueChange={(value) => {
+                <Select value={department} onValueChange={(value: string) => {
                   setDepartment(value);
                   setShowError(false);
                   setErrorMessage("");
@@ -499,10 +532,10 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                     </div>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="mechanical">Mechanical Engineering</SelectItem>
-                    <SelectItem value="civil">Civil Engineering</SelectItem>
-                    <SelectItem value="computer">Computer Science Engineering</SelectItem>
-                    <SelectItem value="electrical">Electrical & Electronics Engineering</SelectItem>
+                    <SelectItem value="Mechanical Engineering">Mechanical Engineering</SelectItem>
+                    <SelectItem value="Civil Engineering">Civil Engineering</SelectItem>
+                    <SelectItem value="Computer Science & Engineering">Computer Science & Engineering</SelectItem>
+                    <SelectItem value="Electrical and Electronics Engineering">Electrical and Electronics Engineering</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -523,7 +556,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                     <Checkbox
                       id="detailed"
                       checked={detailedAnalysis}
-                      onCheckedChange={(checked) => setDetailedAnalysis(checked === true)}
+                      onCheckedChange={(checked: boolean) => setDetailedAnalysis(checked === true)}
                       className="mt-1"
                     />
                     <Label htmlFor="detailed" className="text-sm cursor-pointer flex-1">
@@ -559,6 +592,16 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
           </div>
         )}
       </div>
+
+      {/* PDF Preview Modal */}
+      <AnimatePresence>
+        {previewFile && (
+          <FilePreviewModal
+            file={previewFile}
+            onClose={() => setPreviewFile(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

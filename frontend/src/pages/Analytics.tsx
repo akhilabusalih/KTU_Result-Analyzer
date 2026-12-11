@@ -33,7 +33,8 @@ import {
 } from 'recharts';
 
 export function Analytics() {
-  const { isDarkMode, toggleDarkMode } = useTheme();
+  const { isDarkMode } = useTheme();
+
   const [filters, setFilters] = React.useState({
     department: 'all',
     batch: 'all',
@@ -42,7 +43,8 @@ export function Analytics() {
     dateRange: 'all'
   });
 
-  // Mock data for charts
+  // ─── Static data (outside component to avoid recreation on every render) ──────
+
   const cgpaTrendData = [
     { semester: 'Sem 1', cgpa: 7.2 },
     { semester: 'Sem 2', cgpa: 7.5 },
@@ -168,7 +170,7 @@ export function Analytics() {
       <Sidebar isDarkMode={isDarkMode} />
       
       <div className="ml-20">
-        <ModernNavbar isDarkMode={isDarkMode} onToggleDarkMode={toggleDarkMode} />
+        <ModernNavbar isDarkMode={isDarkMode} />
         
         <main className="p-6 max-w-[1600px] mx-auto">
           {/* Page Header */}
@@ -207,7 +209,8 @@ export function Analytics() {
               <select
                 value={filters.department}
                 onChange={(e) => setFilters({ ...filters, department: e.target.value })}
-                title="Filter by department"
+                title="Filter by Department"
+                aria-label="Filter by Department"
                 className={`px-4 py-3 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white hover:border-gray-600'
@@ -224,7 +227,8 @@ export function Analytics() {
               <select
                 value={filters.batch}
                 onChange={(e) => setFilters({ ...filters, batch: e.target.value })}
-                title="Filter by batch"
+                title="Filter by Batch"
+                aria-label="Filter by Batch"
                 className={`px-4 py-3 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white hover:border-gray-600'
@@ -241,7 +245,8 @@ export function Analytics() {
               <select
                 value={filters.semester}
                 onChange={(e) => setFilters({ ...filters, semester: e.target.value })}
-                title="Filter by semester"
+                title="Filter by Semester"
+                aria-label="Filter by Semester"
                 className={`px-4 py-3 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white hover:border-gray-600'
@@ -260,7 +265,8 @@ export function Analytics() {
               <select
                 value={filters.subject}
                 onChange={(e) => setFilters({ ...filters, subject: e.target.value })}
-                title="Filter by subject"
+                title="Filter by Subject"
+                aria-label="Filter by Subject"
                 className={`px-4 py-3 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white hover:border-gray-600'
@@ -277,7 +283,8 @@ export function Analytics() {
               <select
                 value={filters.dateRange}
                 onChange={(e) => setFilters({ ...filters, dateRange: e.target.value })}
-                title="Filter by date range"
+                title="Filter by Date Range"
+                aria-label="Filter by Date Range"
                 className={`px-4 py-3 rounded-lg border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white hover:border-gray-600'
@@ -353,12 +360,6 @@ export function Analytics() {
               </h2>
               <ResponsiveContainer width="100%" height={300}>
                 <AreaChart data={cgpaTrendData}>
-                  <defs>
-                    <linearGradient id="colorCgpa" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8}/>
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#374151' : '#e5e7eb'} />
                   <XAxis dataKey="semester" stroke={isDarkMode ? '#9ca3af' : '#6b7280'} />
                   <YAxis stroke={isDarkMode ? '#9ca3af' : '#6b7280'} domain={[6, 10]} />
@@ -370,7 +371,7 @@ export function Analytics() {
                       color: isDarkMode ? '#ffffff' : '#000000'
                     }}
                   />
-                  <Area type="monotone" dataKey="cgpa" stroke="#3b82f6" fillOpacity={1} fill="url(#colorCgpa)" />
+                  <Area type="monotone" dataKey="cgpa" stroke="#3b82f6" strokeWidth={2} fill="#3b82f6" fillOpacity={0.15} />
                 </AreaChart>
               </ResponsiveContainer>
             </motion.div>
@@ -563,16 +564,16 @@ export function Analytics() {
                 </h2>
               </div>
               <div className="space-y-3">
-                {topPerformers.map((student, index) => (
+                {topPerformers.map((student) => (
                   <div
-                    key={index}
+                    key={student.name}
                     className={`flex items-center justify-between p-3 rounded-lg ${
                       isDarkMode ? 'bg-gray-800' : 'bg-green-50'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <span className="text-2xl">
-                        {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : '🏅'}
+                        {student.rank === 1 ? '🥇' : student.rank === 2 ? '🥈' : student.rank === 3 ? '🥉' : '🏅'}
                       </span>
                       <div>
                         <p className={`font-medium ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
@@ -608,9 +609,9 @@ export function Analytics() {
                 </h2>
               </div>
               <div className="space-y-3">
-                {bottomPerformers.map((student, index) => (
+                {bottomPerformers.map((student) => (
                   <div
-                    key={index}
+                    key={student.name}
                     className={`flex items-center justify-between p-3 rounded-lg ${
                       isDarkMode ? 'bg-gray-800' : 'bg-red-50'
                     }`}

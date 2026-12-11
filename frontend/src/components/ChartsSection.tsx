@@ -27,7 +27,7 @@ export function ChartsSection({ isDarkMode }: ChartsSectionProps) {
         isDarkMode ? 'bg-gray-800' : 'bg-white'
       }`}>
         <h3 className={`text-base mb-3 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Grade Distribution</h3>
-        <ResponsiveContainer key={`grade-dist-${isDarkMode ? 'dark' : 'light'}`} width="100%" height={240}>
+        <ResponsiveContainer width="100%" height={240}>
           <BarChart data={gradeData}>
             <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#374151' : '#f0f0f0'} />
             <XAxis dataKey="grade" stroke={isDarkMode ? '#9ca3af' : '#6b7280'} style={{ fontSize: '12px' }} />
@@ -52,7 +52,7 @@ export function ChartsSection({ isDarkMode }: ChartsSectionProps) {
         isDarkMode ? 'bg-gray-800' : 'bg-white'
       }`}>
         <h3 className={`text-base mb-3 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Pass vs Fail</h3>
-        <ResponsiveContainer key={`pass-fail-${isDarkMode ? 'dark' : 'light'}`} width="100%" height={240}>
+        <ResponsiveContainer width="100%" height={240}>
           <PieChart>
             <Pie
               data={passFailData}

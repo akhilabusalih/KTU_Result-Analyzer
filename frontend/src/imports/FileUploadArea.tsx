@@ -1,16 +1,16 @@
 import { Upload, X, FileText, CheckCircle, ChevronRight, FileSpreadsheet, AlertCircle } from "lucide-react";
 import { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Label } from "../components/ui/label";
-import { Checkbox } from "../components/ui/checkbox";
+import { Label } from "./ui/label";
+import { Checkbox } from "./ui/checkbox";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "../components/ui/select";
-import { Button } from "../components/ui/button";
+} from "./ui/select";
+import { Button } from "./ui/button";
 
 interface FileUploadAreaProps {
   onAnalyze: (files: File[], department: string, detailedAnalysis: boolean) => void;
@@ -293,7 +293,6 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                     setErrorMessage("");
                   }}
                   className="text-red-600 dark:text-red-400 hover:text-red-800"
-                  title="Dismiss error"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -483,7 +482,6 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                         <button
                           onClick={() => handleRemoveFile(index)}
                           className="ml-2 text-green-700 dark:text-green-400 hover:text-red-600 transition-colors"
-                          title="Remove file"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -497,7 +495,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                   <Label htmlFor="department" className="text-sm font-semibold text-gray-900 dark:text-white mb-2 block">
                     Select Department <span className="text-red-500">*</span>
                   </Label>
-                  <Select value={department} onValueChange={(value: string) => {
+                  <Select value={department} onValueChange={(value) => {
                     setDepartment(value);
                     setShowError(false);
                     setErrorMessage("");
@@ -543,7 +541,7 @@ export function FileUploadArea({ onAnalyze }: FileUploadAreaProps) {
                       <Checkbox
                         id="detailed"
                         checked={detailedAnalysis}
-                        onCheckedChange={(checked: boolean | "indeterminate") => setDetailedAnalysis(checked === true)}
+                        onCheckedChange={(checked) => setDetailedAnalysis(checked === true)}
                         className="mt-1"
                       />
                       <Label htmlFor="detailed" className="text-sm cursor-pointer flex-1">

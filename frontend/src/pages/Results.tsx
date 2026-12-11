@@ -1,16 +1,19 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Sidebar } from '../components/Sidebar';
 import { ModernNavbar } from '../components/ModernNavbar';
 import { useTheme } from '../context/ThemeContext';
 import { motion, AnimatePresence } from 'motion/react';
-import { Upload, Settings, BarChart3, ChevronRight, FileText, X, Check, Info, Download, Printer, Share2, RefreshCw, FileCheck, FileSearch, Database, CheckCircle2 } from 'lucide-react';
+import { Upload, Settings, BarChart3, ChevronRight, FileText, FileSpreadsheet, FileCode, X, Check, Info, Download, Printer, Share2, RefreshCw, FileCheck, FileSearch, Database, CheckCircle2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Progress } from '../components/ui/progress';
 import { ResultsDisplay } from '../components/ResultsDisplay';
+import { FilePreviewModal, getPreviewFileType, isPreviewSupported } from '../components/FilePreviewModal';
 import svgPaths from '../imports/svg-8euj0g2dyx';
 import svgPathsProcessing from '../imports/svg-egn5tzd68t';
 import KtuResultAnalyzer from '../imports/KtuResultAnalyzer';
+import { analysisApi } from '../api/client';
+import { AlertCircle } from 'lucide-react';
 
 type Step = 'upload' | 'configure' | 'results';
 
@@ -19,22 +22,49 @@ export function Results() {
   const [currentStep, setCurrentStep] = useState<Step>('upload');
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [selectedDepartment, setSelectedDepartment] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+   const [isProcessing, setIsProcessing] = useState(false);
+   const [uploadProgress, setUploadProgress] = useState(0);
+   const [isPdfOpen, setIsPdfOpen] = useState(false);
+   const [uploadMetadata, setUploadMetadata] = useState<any>(null);
+   const [isUploading, setIsUploading] = useState(false);
+   const [analysisResult, setAnalysisResult] = useState<any>(null);
+  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  // Clear any running progress interval on unmount
+  useEffect(() => {
+    return () => {
+      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+    };
+  }, []);
+
+  const startProgressInterval = useCallback(() => {
+    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+    let progress = 0;
+    progressIntervalRef.current = setInterval(() => {
+      progress += 10;
+      setUploadProgress(progress);
+      if (progress >= 100) {
+        clearInterval(progressIntervalRef.current!);
+        progressIntervalRef.current = null;
+      }
+    }, 100);
+  }, []);
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file && file.type === 'application/pdf') {
+    if (file && isAllowedFile(file)) {
       setUploadedFile(file);
-      // Simulate upload progress
-      let progress = 0;
-      const interval = setInterval(() => {
-        progress += 10;
-        setUploadProgress(progress);
-        if (progress >= 100) {
-          clearInterval(interval);
-        }
-      }, 100);
+      startProgressInterval();
+      
+      try {
+        setIsUploading(true);
+        const meta = await analysisApi.uploadPrivate(file);
+        setUploadMetadata(meta);
+      } catch (err) {
+        console.error("Upload failed", err);
+      } finally {
+        setIsUploading(false);
+      }
     }
   };
 
@@ -42,24 +72,30 @@ export function Results() {
     e.preventDefault();
   };
 
-  const handleDrop = (e: React.DragEvent) => {
+  const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     const file = e.dataTransfer.files[0];
-    if (file && file.type === 'application/pdf') {
+    if (file && isAllowedFile(file)) {
       setUploadedFile(file);
-      // Simulate upload progress
-      let progress = 0;
-      const interval = setInterval(() => {
-        progress += 10;
-        setUploadProgress(progress);
-        if (progress >= 100) {
-          clearInterval(interval);
-        }
-      }, 100);
+      startProgressInterval();
+
+      try {
+        setIsUploading(true);
+        const meta = await analysisApi.uploadPrivate(file);
+        setUploadMetadata(meta);
+      } catch (err) {
+        console.error("Upload failed", err);
+      } finally {
+        setIsUploading(false);
+      }
     }
   };
 
   const removeFile = () => {
+    if (progressIntervalRef.current) {
+      clearInterval(progressIntervalRef.current);
+      progressIntervalRef.current = null;
+    }
     setUploadedFile(null);
     setUploadProgress(0);
   };
@@ -73,7 +109,8 @@ export function Results() {
     setIsProcessing(true);
   };
 
-  const handleProcessingComplete = useCallback(() => {
+  const handleProcessingComplete = useCallback((data?: any) => {
+    if (data) setAnalysisResult(data);
     setIsProcessing(false);
     setCurrentStep('results');
   }, []);
@@ -89,6 +126,7 @@ export function Results() {
     setUploadedFile(null);
     setSelectedDepartment('');
     setUploadProgress(0);
+    setAnalysisResult(null);
   };
 
   return (
@@ -243,6 +281,7 @@ export function Results() {
                 onDrop={handleDrop}
                 onRemoveFile={removeFile}
                 onContinue={handleContinueToConfig}
+                onOpenPdf={() => setIsPdfOpen(true)}
               />
             )}
 
@@ -273,6 +312,8 @@ export function Results() {
                   detailedAnalysis={true}
                   onDepartmentChange={(dept) => setSelectedDepartment(dept)}
                   onReset={handleReset}
+                  analysisData={analysisResult}
+                  mode="Private"
                 />
               </motion.div>
             )}
@@ -285,6 +326,18 @@ export function Results() {
                 isDarkMode={isDarkMode}
                 uploadedFile={uploadedFile}
                 onComplete={handleProcessingComplete}
+                uploadMetadata={uploadMetadata}
+                department={selectedDepartment}
+              />
+            )}
+          </AnimatePresence>
+
+          {/* PDF Preview Modal */}
+          <AnimatePresence>
+            {isPdfOpen && uploadedFile && (
+              <FilePreviewModal
+                file={uploadedFile}
+                onClose={() => setIsPdfOpen(false)}
               />
             )}
           </AnimatePresence>
@@ -303,7 +356,8 @@ function UploadStep({
   onDragOver,
   onDrop,
   onRemoveFile,
-  onContinue
+  onContinue,
+  onOpenPdf
 }: {
   isDarkMode: boolean;
   uploadedFile: File | null;
@@ -313,6 +367,7 @@ function UploadStep({
   onDrop: (e: React.DragEvent) => void;
   onRemoveFile: () => void;
   onContinue: () => void;
+  onOpenPdf: () => void;
 }) {
   return (
     <motion.div
@@ -348,7 +403,7 @@ function UploadStep({
             Drop your file(s) here, or Browse
           </h3>
           <p className={`text-xs mb-3 ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-            Supports: pdf, Max file size 50MB
+            Supports: PDF, Excel, Word, HTML — Max 50 MB
           </p>
 
           <label htmlFor="file-upload">
@@ -360,7 +415,7 @@ function UploadStep({
           <input
             id="file-upload"
             type="file"
-            accept=".pdf"
+            accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.html,.htm"
             onChange={onFileChange}
             className="hidden"
           />
@@ -380,15 +435,24 @@ function UploadStep({
               {(uploadedFile.size / 1024).toFixed(2)} KB • 1 file
             </p>
 
-            <div className={`p-2.5 rounded-lg border ${
-              isDarkMode
-                ? 'bg-gray-800/50 border-gray-700'
-                : 'bg-gray-50 border-gray-200'
-            }`}>
+            <div
+              className={`p-2.5 rounded-lg border cursor-pointer group/card transition-all hover:shadow-md ${
+                isDarkMode
+                  ? 'bg-gray-800/50 border-gray-700 hover:border-gray-500'
+                  : 'bg-gray-50 border-gray-200 hover:border-blue-300 hover:bg-blue-50/40'
+              }`}
+              onClick={onOpenPdf}
+              title="Click to preview file"
+            >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-red-500 flex items-center justify-center flex-shrink-0">
-                  <FileText className="w-4 h-4 text-white" />
-                </div>
+                {(() => {
+                  const { bg, hoverBg, Icon } = getFileCardMeta(uploadedFile);
+                  return (
+                    <div className={`w-8 h-8 rounded-lg ${bg} ${hoverBg} flex items-center justify-center flex-shrink-0 transition-colors`}>
+                      <Icon className="w-4 h-4 text-white" />
+                    </div>
+                  );
+                })()}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-1">
                     <p className={`text-xs font-semibold truncate ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
@@ -403,8 +467,9 @@ function UploadStep({
                   )}
                 </div>
                 <button
-                  onClick={onRemoveFile}
+                  onClick={(e) => { e.stopPropagation(); onRemoveFile(); }}
                   title="Remove file"
+                  aria-label="Remove file"
                   className={`p-1 rounded-lg transition-colors ${
                     isDarkMode
                       ? 'hover:bg-gray-700 text-gray-400'
@@ -457,11 +522,11 @@ function ConfigureStep({
   onRemoveFile: () => void;
 }) {
   const departments = [
-    'Computer Science Engineering',
-    'Electrical Engineering',
+    'Computer Science & Engineering',
+    'Electrical and Electronics Engineering',
     'Mechanical Engineering',
     'Civil Engineering',
-    'Electronics & Communication',
+    'Electronics & Communication Engineering',
     'Information Technology'
   ];
 
@@ -512,6 +577,7 @@ function ConfigureStep({
             <button
               onClick={onRemoveFile}
               title="Remove file"
+              aria-label="Remove file"
               className={`p-0.5 rounded-lg transition-colors ${
                 isDarkMode
                   ? 'hover:bg-gray-700 text-gray-400'
@@ -532,6 +598,7 @@ function ConfigureStep({
             value={selectedDepartment}
             onChange={(e) => onDepartmentChange(e.target.value)}
             title="Select Department"
+            aria-label="Select Department"
             className={`w-full px-3 py-2 rounded-lg border text-xs ${
               isDarkMode
                 ? 'bg-gray-800 border-gray-700 text-white'
@@ -605,11 +672,26 @@ function ConfigureStep({
 }
 
 // Processing Modal Component
-function ProcessingModal({ isDarkMode, uploadedFile, onComplete }: { isDarkMode: boolean; uploadedFile: File | null; onComplete: () => void }) {
+function ProcessingModal({ 
+  isDarkMode, 
+  uploadedFile, 
+  onComplete,
+  uploadMetadata,
+  department 
+}: { 
+  isDarkMode: boolean; 
+  uploadedFile: File | null; 
+  onComplete: (data?: any) => void;
+  uploadMetadata: any;
+  department: string;
+}) {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [isStepComplete, setIsStepComplete] = useState(false);
   const [isFullyComplete, setIsFullyComplete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasFinishedRef = useRef(false);
+  const analysisResultRef = useRef<any>(null);
 
   const steps = [
     { id: 1, label: "Uploading file", icon: Upload },
@@ -621,7 +703,33 @@ function ProcessingModal({ isDarkMode, uploadedFile, onComplete }: { isDarkMode:
 
   const currentStep = steps[currentStepIndex];
 
+  // 🚀 Start Real Private Finalize Process
   useEffect(() => {
+    if (!uploadMetadata || !department || hasFinishedRef.current) return;
+
+    const runFinalize = async () => {
+      try {
+        const data = {
+          upload_id: uploadMetadata.upload_id,
+          original_name: uploadMetadata.original_name,
+          stored_name: uploadMetadata.stored_name,
+          department: department
+        };
+
+        const result = await analysisApi.finalizePrivate(data);
+        hasFinishedRef.current = true;
+        analysisResultRef.current = result;
+        console.log("Private Analysis Result:", result);
+      } catch (err: any) {
+        setError(err.response?.data?.detail || "An error occurred during analysis.");
+      }
+    };
+
+    runFinalize();
+  }, [uploadMetadata, department]);
+
+  useEffect(() => {
+    if (error) return;
     const targetProgress = ((currentStepIndex + 1) / steps.length) * 100;
     const startProgress = (currentStepIndex / steps.length) * 100;
     const duration = 1500;
@@ -647,7 +755,7 @@ function ProcessingModal({ isDarkMode, uploadedFile, onComplete }: { isDarkMode:
           } else {
             setIsFullyComplete(true);
             setTimeout(() => {
-              onComplete();
+              onComplete(analysisResultRef.current);
             }, 1500);
           }
         }, 800);
@@ -792,23 +900,35 @@ function ProcessingModal({ isDarkMode, uploadedFile, onComplete }: { isDarkMode:
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.4, ease: "easeInOut" }}
-              className="text-center"
             >
-              <h3 className={`text-lg font-semibold mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                {isFullyComplete ? "Processing Complete" : currentStep.label}
-              </h3>
-              <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                {isFullyComplete 
-                  ? "Your analytics are ready"
-                  : "Please wait while we process your files"
-                }
-              </p>
+              <div className="text-center">
+                <h3 className={`text-lg font-semibold mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                  {error ? "Processing Failed" : (isFullyComplete ? "Processing Complete" : currentStep.label)}
+                </h3>
+                <p className={`text-sm max-w-xs mx-auto ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                  {error 
+                    ? error 
+                    : (isFullyComplete 
+                        ? "Your analytics are ready" 
+                        : "Please wait while we process your files")
+                  }
+                </p>
+                {error && (
+                  <Button 
+                    variant="outline" 
+                    onClick={() => window.location.reload()} 
+                    className="mt-4 border-red-200 text-red-600 hover:bg-red-50"
+                  >
+                    Back to Upload
+                  </Button>
+                )}
+              </div>
             </motion.div>
           </AnimatePresence>
         </div>
 
         {/* Info Banner */}
-        {!isFullyComplete && (
+        {!isFullyComplete && !error && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -839,4 +959,33 @@ function ProcessingModal({ isDarkMode, uploadedFile, onComplete }: { isDarkMode:
       </motion.div>
     </motion.div>
   );
+}
+
+// Allowed file extensions / MIME types for the private uploader
+const ALLOWED_EXTENSIONS = ['.pdf', '.xlsx', '.xls', '.csv', '.docx', '.doc', '.html', '.htm'];
+const ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'text/csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/msword',
+  'text/html',
+];
+
+function isAllowedFile(file: File): boolean {
+  const ext = '.' + (file.name.split('.').pop()?.toLowerCase() ?? '');
+  return ALLOWED_EXTENSIONS.includes(ext) || ALLOWED_MIME_TYPES.includes(file.type);
+}
+
+// Dynamic icon meta for the file card
+function getFileCardMeta(file: File | null) {
+  if (!file) return { bg: 'bg-gray-400', hoverBg: 'group-hover/card:bg-gray-500', Icon: FileText };
+  const type = getPreviewFileType(file);
+  switch (type) {
+    case 'excel': return { bg: 'bg-green-600', hoverBg: 'group-hover/card:bg-green-700', Icon: FileSpreadsheet };
+    case 'word':  return { bg: 'bg-blue-600',  hoverBg: 'group-hover/card:bg-blue-700',  Icon: FileText };
+    case 'html':  return { bg: 'bg-orange-500', hoverBg: 'group-hover/card:bg-orange-600', Icon: FileCode };
+    default:      return { bg: 'bg-red-500',   hoverBg: 'group-hover/card:bg-red-600',   Icon: FileText };
+  }
 }

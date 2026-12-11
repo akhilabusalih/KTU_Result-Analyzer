@@ -62,18 +62,70 @@ def detect_departments(text: str) -> List[str]:
 
 
 # ----------------------------------------
+# NORMALIZE DEPARTMENT NAME FOR MATCHING
+# ----------------------------------------
+
+def _normalize_dept(name: str) -> str:
+    """Strip a department name down to comparable keywords."""
+    name = name.upper().strip()
+    # Replace & and AND with a common token, remove extra spaces
+    name = name.replace("&", " ").replace(" AND ", " ")
+    name = re.sub(r"\s+", " ", name).strip()
+    # Remove common trailing words that may or may not appear
+    for suffix in ["ENGG", "ENGINEERING"]:
+        name = name.replace(suffix, "").strip()
+    return name
+
+
+def _match_department(user_input: str, pdf_departments: List[str]) -> str:
+    """Find the best matching department from detected PDF departments."""
+    user_norm = _normalize_dept(user_input)
+
+    # 1️⃣ Try exact match first (after uppercasing)
+    user_upper = user_input.upper().strip()
+    for dept in pdf_departments:
+        if dept.strip() == user_upper:
+            return dept.strip()
+
+    # 2️⃣ Normalized fuzzy match
+    for dept in pdf_departments:
+        if _normalize_dept(dept) == user_norm:
+            return dept.strip()
+
+    # 3️⃣ Substring match  (e.g. "COMPUTER SCIENCE" found in "COMPUTER SCIENCE & ENGINEERING")
+    for dept in pdf_departments:
+        dept_norm = _normalize_dept(dept)
+        if user_norm in dept_norm or dept_norm in user_norm:
+            return dept.strip()
+
+    return None
+
+
+# ----------------------------------------
 # ISOLATE ONE DEPARTMENT SECTION
 # ----------------------------------------
 
 def isolate_department_section(text: str, department_name: str) -> str:
-    department_name = department_name.upper().strip()
+    # Detect all departments present in the PDF
+    detected = detect_departments(text)
 
-    pattern = rf"{re.escape(department_name)}\[Full Time\].*?Register No Course Code \(Grade\)(.*?)(?=\n[A-Z &]+\[Full Time\]|\Z)"
+    # Find best match for what the user selected
+    matched = _match_department(department_name, detected)
+
+    if not matched:
+        raise ValueError(
+            f"{department_name} section not found in PDF. "
+            f"Available departments: {detected}"
+        )
+
+    print(f"🔍 User selected: '{department_name}' → Matched to PDF section: '{matched}'")
+
+    pattern = rf"{re.escape(matched)}\[Full Time\].*?Register No Course Code \(Grade\)(.*?)(?=\n[A-Z &]+\[Full Time\]|\Z)"
 
     match = re.search(pattern, text, re.DOTALL)
 
     if not match:
-        raise ValueError(f"{department_name} section not found in PDF")
+        raise ValueError(f"{matched} section not found in PDF")
 
     return match.group(1)
 

@@ -1,8 +1,18 @@
 import jwt
 from datetime import datetime, timedelta
 from app.core.config import SECRET_KEY
+from passlib.context import CryptContext
 
 ALGORITHM = "HS256"
+
+# Password hashing
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def verify_password(plain_password, hashed_password):
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password):
+    return pwd_context.hash(password)
 
 def create_token(data: dict):
     payload = data.copy()

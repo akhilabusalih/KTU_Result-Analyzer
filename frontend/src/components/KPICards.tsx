@@ -56,8 +56,8 @@ interface KPICardsProps {
 export function KPICards({ isDarkMode }: KPICardsProps) {
   return (
     <div className="grid grid-cols-5 gap-4">
-      {kpiData.map((kpi, index) => (
-        <div key={index} className={`rounded-lg p-4 shadow-sm hover:shadow-md transition-all ${
+      {kpiData.map((kpi) => (
+        <div key={kpi.title} className={`rounded-lg p-4 shadow-sm hover:shadow-md transition-all ${
           isDarkMode ? 'bg-gray-800' : 'bg-white'
         }`}>
           <div className="flex items-start justify-between">

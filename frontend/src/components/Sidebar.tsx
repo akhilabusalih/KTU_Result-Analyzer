@@ -11,6 +11,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useAuth } from '../context/AuthContext';
 
 interface SidebarProps {
   isDarkMode: boolean;
@@ -19,9 +20,9 @@ interface SidebarProps {
 export function Sidebar({ isDarkMode }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [hoveredItem, setHoveredItem] = React.useState<string | null>(null);
+  const { logout } = useAuth();
   const [showTooltip, setShowTooltip] = React.useState<string | null>(null);
-  const hoverTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
+  const hoverTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const menuItems = [
     { 
@@ -75,14 +76,12 @@ export function Sidebar({ isDarkMode }: SidebarProps) {
   ];
 
   const handleMouseEnter = (path: string) => {
-    setHoveredItem(path);
     hoverTimeoutRef.current = setTimeout(() => {
       setShowTooltip(path);
     }, 2000); // 2 second delay
   };
 
   const handleMouseLeave = () => {
-    setHoveredItem(null);
     setShowTooltip(null);
     if (hoverTimeoutRef.current) {
       clearTimeout(hoverTimeoutRef.current);
@@ -157,7 +156,13 @@ export function Sidebar({ isDarkMode }: SidebarProps) {
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                onClick={() => navigate(item.path)}
+                onClick={() => {
+                  if (item.path === '/dashboard/report-issue') {
+                    navigate(item.path, { state: { from: location.pathname } });
+                  } else {
+                    navigate(item.path);
+                  }
+                }}
                 onMouseEnter={() => handleMouseEnter(item.path)}
                 onMouseLeave={handleMouseLeave}
                 className={`relative w-full h-12 rounded-xl flex items-center justify-center transition-all ${
@@ -217,7 +222,10 @@ export function Sidebar({ isDarkMode }: SidebarProps) {
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          onClick={() => navigate('/auth')}
+          onClick={() => {
+            logout();
+            navigate('/auth');
+          }}
           onMouseEnter={() => handleMouseEnter('logout')}
           onMouseLeave={handleMouseLeave}
           className={`w-12 h-12 rounded-xl flex items-center justify-center transition-colors ${

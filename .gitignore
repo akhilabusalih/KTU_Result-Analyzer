@@ -1,0 +1,62 @@
+# Local secrets and environment configuration
+/Api.env
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Python virtual environments, bytecode, and tool caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node.js dependencies, Vite output, and frontend build artifacts
+node_modules/
+frontend/build/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local IDE and operating-system files
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Runtime logs and scratch/test output
+*.log
+/log/*
+/tmp/*
+
+# User-uploaded files, attachments, and generated reports
+/backend/uploads/*
+/backend/issues_attachments/*
+/backend/outputs/qr/*
+/backend/outputs/reports/*
+/uploads/*
+/outputs/*
+/reports/*
+
+# Local database files and backups
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.backup

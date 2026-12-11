@@ -17,15 +17,19 @@ export function ResultAnalyzer() {
   const [files, setFiles] = useState<File[]>([]);
   const [department, setDepartment] = useState("computer");
   const [detailedAnalysis, setDetailedAnalysis] = useState(true);
+  const [uploadMetadata, setUploadMetadata] = useState<any>(null);
+  const [analysisResult, setAnalysisResult] = useState<any>(null);
 
-  const handleAnalyze = useCallback((uploadedFiles: File[], dept: string, detailed: boolean) => {
+  const handleAnalyze = useCallback((uploadedFiles: File[], dept: string, detailed: boolean, metadata?: any) => {
     setFiles(uploadedFiles);
     setDepartment(dept);
     setDetailedAnalysis(detailed);
+    setUploadMetadata(metadata);
     setAppState("processing");
   }, []);
 
-  const handleProcessingComplete = useCallback(() => {
+  const handleProcessingComplete = useCallback((data?: any) => {
+    if (data) setAnalysisResult(data);
     setAppState("results");
   }, []);
 
@@ -43,6 +47,7 @@ export function ResultAnalyzer() {
     setFiles([]);
     setDepartment("computer");
     setDetailedAnalysis(true);
+    setAnalysisResult(null);
   }, []);
 
   const totalSize = files.reduce((sum, f) => sum + f.size, 0);
@@ -138,6 +143,8 @@ export function ResultAnalyzer() {
               fileCount={files.length}
               totalSize={totalSize}
               onComplete={handleProcessingComplete}
+              uploadMetadata={uploadMetadata}
+              department={department}
             />
           )}
 
@@ -149,6 +156,8 @@ export function ResultAnalyzer() {
               detailedAnalysis={detailedAnalysis}
               onDepartmentChange={detailedAnalysis ? handleDepartmentChange : undefined}
               onReset={handleReset}
+              analysisData={analysisResult}
+              mode="Public"
             />
           )}
 

@@ -1,11 +1,23 @@
+# KTU Result Analyzer Frontend
 
-  # Academic Dashboard UI Design (Copy)
+This directory contains the React, TypeScript, and Vite frontend.
 
-  This is a code bundle for Academic Dashboard UI Design (Copy). The original project is available at https://www.figma.com/design/9ep9FdpQOVxCXPhyC1LQyz/Academic-Dashboard-UI-Design--Copy-.
+See the repository-level [README](../README.md) for complete setup, environment, architecture, API, and deployment documentation.
 
-  ## Running the code
+## Local development
 
-  Run `npm i` to install the dependencies.
+```bash
+npm install
+npm run dev
+```
 
-  Run `npm run dev` to start the development server.
+The development server uses port `3000`. The frontend expects the FastAPI backend at `http://localhost:8000`.
+
+## Production build
+
+```bash
+npm run build
+```
+
+The build output is written to `frontend/build/`.
   

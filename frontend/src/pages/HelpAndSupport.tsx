@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useLocation } from 'react-router';
 import { 
   HelpCircle, 
   ArrowLeft, 
@@ -27,6 +27,7 @@ import { useTheme } from '../context/ThemeContext';
 
 export function HelpAndSupport() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { isDarkMode, toggleDarkMode } = useTheme();
   const [expandedFaq, setExpandedFaq] = React.useState<number | null>(null);
   const [activeTab, setActiveTab] = React.useState<'overview' | 'features' | 'faq' | 'troubleshoot'>('overview');
@@ -412,7 +413,9 @@ export function HelpAndSupport() {
                       </div>
 
                       <button
-                        onClick={() => navigate('/dashboard/report-issue')}
+                        onClick={() => navigate('/dashboard/report-issue', { 
+                          state: location.state || { from: location.pathname } 
+                        })}
                         className="w-full px-6 py-3 rounded-xl font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm flex items-center justify-center gap-2"
                       >
                         <AlertCircle className="w-5 h-5" />
@@ -612,7 +615,9 @@ export function HelpAndSupport() {
                           </p>
                         </div>
                         <button
-                          onClick={() => navigate('/dashboard/report-issue')}
+                          onClick={() => navigate('/dashboard/report-issue', { 
+                            state: location.state || { from: location.pathname } 
+                          })}
                           className="px-6 py-2.5 rounded-xl text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm flex items-center gap-2"
                         >
                           <ExternalLink className="w-4 h-4" />

@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Sidebar } from '../components/Sidebar';
 import { ModernNavbar } from '../components/ModernNavbar';
 import { useTheme } from '../context/ThemeContext';
+import { issuesApi } from '../api/client';
 
 export function ReportIssue() {
   const navigate = useNavigate();
@@ -25,6 +26,9 @@ export function ReportIssue() {
   const [files, setFiles] = React.useState<File[]>([]);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
 
+  // Smart auto-capture URL from navigation state
+  const locationState = location.state as { from?: string } | null;
+
   // Form state
   const [formData, setFormData] = React.useState({
     title: '',
@@ -34,6 +38,7 @@ export function ReportIssue() {
     stepsToReproduce: '',
     email: '',
     name: '',
+    pageUrl: locationState?.from || '', // Prioritize tracked URL, fallback empty
     privacyConfirmed: false,
   });
 
@@ -41,7 +46,6 @@ export function ReportIssue() {
   const deviceInfo = React.useMemo(() => ({
     browser: navigator.userAgent,
     screenResolution: `${window.screen.width}x${window.screen.height}`,
-    pageUrl: window.location.href,
     timestamp: new Date().toISOString(),
   }), []);
 
@@ -145,15 +149,39 @@ export function ReportIssue() {
     }
 
     setIsSubmitting(true);
+    setErrors({});
 
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    try {
+      const data = new FormData();
+      data.append('title', formData.title);
+      data.append('category', formData.category);
+      data.append('severity', formData.severity);
+      data.append('description', formData.description);
+      
+      const stepsList = formData.stepsToReproduce
+        .split('\n')
+        .map(s => s.trim())
+        .filter(s => s.length > 0);
+      data.append('steps_to_reproduce', JSON.stringify(stepsList));
+      
+      data.append('email', formData.email);
+      data.append('name', formData.name);
+      data.append('page_url', formData.pageUrl);
+      
+      files.forEach((file) => {
+        data.append('files', file);
+      });
 
-    // Generate mock ticket ID
-    const mockTicketId = `ISSUE-${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`;
-    setTicketId(mockTicketId);
-    setIsSubmitted(true);
-    setIsSubmitting(false);
+      const res = await issuesApi.reportIssue(data);
+      setTicketId(res.issue_id);
+      setIsSubmitted(true);
+    } catch (err: any) {
+      console.error('Failed to submit issue', err);
+      // Fallback error handling
+      setErrors({ privacy: err?.response?.data?.detail || 'Failed to submit issue to the server' });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
@@ -166,6 +194,7 @@ export function ReportIssue() {
       stepsToReproduce: '',
       email: '',
       name: '',
+      pageUrl: locationState?.from || '',
       privacyConfirmed: false,
     });
     setFiles([]);
@@ -302,6 +331,8 @@ export function ReportIssue() {
                   </div>
                   <button
                     onClick={() => navigate('/dashboard')}
+                    title="Back to Dashboard"
+                    aria-label="Back to Dashboard"
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors mt-1 ${
                       isDarkMode 
                         ? 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white' 
@@ -365,7 +396,8 @@ export function ReportIssue() {
                               name="category"
                               value={formData.category}
                               onChange={handleInputChange}
-                              title="Category"
+                              title="Issue Category"
+                              aria-label="Issue Category"
                               className={`w-full px-4 py-3 rounded-xl border transition-colors ${
                                 errors.category
                                   ? 'border-red-500 focus:border-red-500'
@@ -393,7 +425,8 @@ export function ReportIssue() {
                               name="severity"
                               value={formData.severity}
                               onChange={handleInputChange}
-                              title="Severity"
+                              title="Severity Level"
+                              aria-label="Severity Level"
                               className={`w-full px-4 py-3 rounded-xl border transition-colors ${
                                 isDarkMode
                                   ? 'bg-gray-800 border-gray-700 text-white focus:border-blue-500'
@@ -518,14 +551,15 @@ export function ReportIssue() {
                           </label>
                           <input
                             type="text"
-                            value={deviceInfo.pageUrl}
+                            name="pageUrl"
+                            value={formData.pageUrl || 'No specific page selected'}
                             readOnly
-                            title="Page URL"
+                            title="Auto-captured page URL"
                             className={`w-full px-4 py-3 rounded-xl border cursor-not-allowed ${
                               isDarkMode
                                 ? 'bg-gray-800/50 border-gray-700 text-gray-500'
                                 : 'bg-gray-50 border-gray-200 text-gray-500'
-                            }`}
+                            } outline-none`}
                           />
                         </div>
                       </div>
@@ -551,7 +585,6 @@ export function ReportIssue() {
                             multiple
                             onChange={handleFileUpload}
                             className="hidden"
-                            title="Upload attachments"
                           />
                           <label htmlFor="file-upload" className="cursor-pointer block">
                             <div className={`w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center ${
@@ -600,6 +633,7 @@ export function ReportIssue() {
                                   type="button"
                                   onClick={() => removeFile(index)}
                                   title="Remove file"
+                                  aria-label="Remove file"
                                   className={`p-2 rounded-lg transition-colors ${
                                     isDarkMode
                                       ? 'hover:bg-gray-700 text-gray-400 hover:text-red-400'
@@ -632,7 +666,6 @@ export function ReportIssue() {
                             name="privacyConfirmed"
                             checked={formData.privacyConfirmed}
                             onChange={handleInputChange}
-                            title="Privacy confirmation"
                             className="mt-1 w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-offset-0 bg-white"
                           />
                           <span className={`text-sm leading-snug ${

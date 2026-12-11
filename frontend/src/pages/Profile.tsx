@@ -10,9 +10,13 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
+import { authApi, usersApi } from '../api/client';
+import { startRegistration } from '@simplewebauthn/browser';
+import { useAuth } from '../context/AuthContext';
 
 export function Profile() {
   const { isDarkMode, toggleDarkMode } = useTheme();
+  const { refreshUser } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -20,17 +24,17 @@ export function Profile() {
   // Profile State
   const [profile, setProfile] = useState({
     avatar: '',
-    fullName: 'Dr. Sarah Johnson',
-    email: 'sarah.johnson@university.edu',
-    phone: '+1 (555) 123-4567',
-    location: 'New York, USA',
-    role: 'Professor & Department Head',
-    department: 'Computer Science Engineering',
-    employeeId: 'EMP-2019-CS-001',
-    joinDate: 'January 15, 2019',
-    bio: 'Experienced educator with over 15 years in computer science and engineering education. Passionate about student success and innovative teaching methodologies.',
-    institution: 'State University of Technology',
-    office: 'Building A, Room 305',
+    fullName: '',
+    email: '',
+    phone: '',
+    location: '',
+    role: 'User',
+    department: '',
+    employeeId: '',
+    joinDate: '',
+    bio: '',
+    institution: '',
+    office: '',
     notifications: true,
     emailNotifications: true,
     analyticsReports: true,
@@ -40,6 +44,41 @@ export function Profile() {
   const [avatarPreview, setAvatarPreview] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  React.useEffect(() => {
+    async function loadData() {
+      try {
+        const res = await usersApi.getMe();
+        const p = res.profile || {};
+        
+        const mapped = {
+            avatar: res.picture || p.avatar || '',
+            fullName: res.name || '',
+            email: res.email || '',
+            phone: p.phone || '',
+            location: p.location || '',
+            role: p.role || '',
+            department: p.department || '',
+            employeeId: res._id || '',
+            joinDate: res.created_at ? new Date(res.created_at).toLocaleDateString() : '',
+            bio: p.bio || '',
+            institution: p.institution || '',
+            office: p.office || '',
+            notifications: p.notifications ?? true,
+            emailNotifications: p.emailNotifications ?? true,
+            analyticsReports: p.analyticsReports ?? true,
+        };
+        setProfile(mapped);
+        setEditedProfile(mapped);
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadData();
+  }, []);
 
   // Password Change State
   const [passwordData, setPasswordData] = useState({
@@ -76,20 +115,41 @@ export function Profile() {
     }
   };
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     setIsSaving(true);
-    // Simulate API call
-    setTimeout(() => {
+    try {
+      await usersApi.updateMe({
+          name: editedProfile.fullName,
+          phone: editedProfile.phone,
+          location: editedProfile.location,
+          role: editedProfile.role,
+          department: editedProfile.department,
+          institution: editedProfile.institution,
+          office: editedProfile.office,
+          bio: editedProfile.bio,
+          notifications: editedProfile.notifications,
+          emailNotifications: editedProfile.emailNotifications,
+          analyticsReports: editedProfile.analyticsReports,
+          avatar: editedProfile.avatar
+      });
       setProfile({ ...editedProfile });
-      setIsSaving(false);
       setSaveSuccess(true);
       setIsEditing(false);
       setAvatarPreview('');
       
+      // Hit global state so navbar updates immediately!
+      try {
+        await refreshUser();
+      } catch(ex) {}
+      
       setTimeout(() => {
         setSaveSuccess(false);
       }, 3000);
-    }, 1500);
+    } catch (e) {
+      alert("Failed to save changes.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handlePasswordChange = () => {
@@ -120,13 +180,29 @@ export function Profile() {
     }, 1500);
   };
 
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map(n => n[0])
-      .join('')
-      .toUpperCase();
+  const handleRegisterPasskey = async () => {
+    try {
+      const options = await authApi.getPasskeyRegisterOptions();
+      const attResp = await startRegistration(options);
+      await authApi.verifyPasskeyRegistration(attResp);
+      
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (err: any) {
+      alert("Passkey registration failed: " + (err.response?.data?.detail || err.message));
+    }
   };
+
+  const getInitials = (name: string) => {
+    if (!name) return 'U';
+    const split = name.split(' ').filter(n => n.length > 0);
+    if (split.length >= 2) {
+      return (split[0][0] + split[1][0]).toUpperCase();
+    }
+    return name.substring(0, 2).toUpperCase();
+  };
+
+  if (isLoading) return null;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors">
@@ -234,8 +310,9 @@ export function Profile() {
                     {/* Camera Button - Always Visible */}
                     <button
                       onClick={() => fileInputRef.current?.click()}
-                      className="absolute bottom-2 right-2 w-12 h-12 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg hover:shadow-xl transition-all hover:scale-110"
                       title="Change profile photo"
+                      aria-label="Change profile photo"
+                      className="absolute bottom-2 right-2 w-12 h-12 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg hover:shadow-xl transition-all hover:scale-110"
                     >
                       <Camera className="w-5 h-5 text-white" />
                     </button>
@@ -245,21 +322,21 @@ export function Profile() {
                       type="file"
                       accept="image/*"
                       onChange={handleAvatarChange}
-                      className="hidden"
                       title="Upload profile photo"
+                      className="hidden"
                     />
                   </div>
                   
                   <h2 className={`text-2xl font-bold mt-4 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                    {profile.fullName}
+                    {profile.fullName || 'User'}
                   </h2>
                   <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                    {profile.role}
+                    {profile.email}
                   </p>
                   <div className={`mt-3 px-4 py-2 rounded-full ${
                     isDarkMode ? 'bg-blue-500/10 text-blue-400' : 'bg-blue-50 text-blue-600'
                   }`}>
-                    <span className="text-xs font-semibold">{profile.employeeId}</span>
+                    <span className="text-xs font-semibold">{profile.role || 'Complete your Profile'}</span>
                   </div>
                 </div>
 
@@ -305,6 +382,15 @@ export function Profile() {
 
                 {/* Action Buttons */}
                 <div className="space-y-2">
+                  <Button
+                    onClick={handleRegisterPasskey}
+                    variant="outline"
+                    className={`w-full justify-start gap-3 border-blue-200 text-blue-600 hover:bg-blue-50 dark:border-blue-900 dark:hover:bg-blue-950/20 dark:text-blue-400`}
+                  >
+                    <Shield className="w-4 h-4" />
+                    Register Passkey Device
+                  </Button>
+
                   <Button
                     onClick={() => setShowPasswordModal(true)}
                     variant="outline"
@@ -369,6 +455,7 @@ export function Profile() {
                         value={editedProfile.fullName}
                         onChange={(e) => setEditedProfile({ ...editedProfile, fullName: e.target.value })}
                         title="Full Name"
+                        placeholder="Enter your full name"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
@@ -398,6 +485,7 @@ export function Profile() {
                         value={editedProfile.email}
                         onChange={(e) => setEditedProfile({ ...editedProfile, email: e.target.value })}
                         title="Email Address"
+                        placeholder="Enter your email address"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
@@ -427,6 +515,7 @@ export function Profile() {
                         value={editedProfile.phone}
                         onChange={(e) => setEditedProfile({ ...editedProfile, phone: e.target.value })}
                         title="Phone Number"
+                        placeholder="Enter your phone number"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
@@ -456,6 +545,7 @@ export function Profile() {
                         value={editedProfile.location}
                         onChange={(e) => setEditedProfile({ ...editedProfile, location: e.target.value })}
                         title="Location"
+                        placeholder="Enter your location"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
@@ -498,6 +588,7 @@ export function Profile() {
                         value={editedProfile.role}
                         onChange={(e) => setEditedProfile({ ...editedProfile, role: e.target.value })}
                         title="Role/Position"
+                        placeholder="Enter your role or position"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
@@ -526,18 +617,36 @@ export function Profile() {
                         value={editedProfile.department}
                         onChange={(e) => setEditedProfile({ ...editedProfile, department: e.target.value })}
                         title="Department"
+                        aria-label="Department"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
                             : 'bg-white border-gray-300 text-gray-900'
                         } focus:outline-none focus:ring-2 focus:ring-blue-500`}
                       >
-                        <option>Computer Science Engineering</option>
-                        <option>Electrical Engineering</option>
-                        <option>Mechanical Engineering</option>
-                        <option>Civil Engineering</option>
-                        <option>Electronics & Communication</option>
-                        <option>Information Technology</option>
+                        <option value="">Select Department</option>
+                        <option value="Computer Science and Engineering">Computer Science and Engineering</option>
+                        <option value="Computer Science Engineering">Computer Science Engineering</option>
+                        <option value="Electrical Engineering">Electrical Engineering</option>
+                        <option value="Mechanical Engineering">Mechanical Engineering</option>
+                        <option value="Civil Engineering">Civil Engineering</option>
+                        <option value="Electronics & Communication">Electronics & Communication</option>
+                        <option value="Information Technology">Information Technology</option>
+                        <option value="Applied Electronics">Applied Electronics</option>
+                        {/* Fallback for custom/missing values to prevent selection loss */}
+                        {editedProfile.department && ![
+                          "",
+                          "Computer Science and Engineering",
+                          "Computer Science Engineering",
+                          "Electrical Engineering",
+                          "Mechanical Engineering",
+                          "Civil Engineering",
+                          "Electronics & Communication",
+                          "Information Technology",
+                          "Applied Electronics"
+                        ].includes(editedProfile.department) && (
+                          <option value={editedProfile.department}>{editedProfile.department}</option>
+                        )}
                       </select>
                     ) : (
                       <div className={`px-4 py-3 rounded-lg ${
@@ -562,6 +671,7 @@ export function Profile() {
                         value={editedProfile.institution}
                         onChange={(e) => setEditedProfile({ ...editedProfile, institution: e.target.value })}
                         title="Institution"
+                        placeholder="Enter your institution name"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
@@ -591,6 +701,7 @@ export function Profile() {
                         value={editedProfile.office}
                         onChange={(e) => setEditedProfile({ ...editedProfile, office: e.target.value })}
                         title="Office Location"
+                        placeholder="Enter your office location"
                         className={`w-full px-4 py-3 rounded-lg border-2 ${
                           isDarkMode
                             ? 'bg-gray-800 border-gray-700 text-white'
@@ -701,7 +812,10 @@ export function Profile() {
                         notifications: !editedProfile.notifications 
                       })}
                       disabled={!isEditing}
-                      title="Toggle push notifications"
+                      title="Toggle Push Notifications"
+                      aria-label="Toggle Push Notifications"
+                      role="switch"
+                      aria-checked={!!editedProfile.notifications}
                       className={`relative w-12 h-6 rounded-full transition-colors ${
                         editedProfile.notifications ? 'bg-blue-500' : isDarkMode ? 'bg-gray-700' : 'bg-gray-300'
                       } ${!isEditing && 'opacity-50 cursor-not-allowed'}`}
@@ -733,7 +847,10 @@ export function Profile() {
                         emailNotifications: !editedProfile.emailNotifications 
                       })}
                       disabled={!isEditing}
-                      title="Toggle email notifications"
+                      title="Toggle Email Notifications"
+                      aria-label="Toggle Email Notifications"
+                      role="switch"
+                      aria-checked={!!editedProfile.emailNotifications}
                       className={`relative w-12 h-6 rounded-full transition-colors ${
                         editedProfile.emailNotifications ? 'bg-blue-500' : isDarkMode ? 'bg-gray-700' : 'bg-gray-300'
                       } ${!isEditing && 'opacity-50 cursor-not-allowed'}`}
@@ -765,7 +882,10 @@ export function Profile() {
                         analyticsReports: !editedProfile.analyticsReports 
                       })}
                       disabled={!isEditing}
-                      title="Toggle weekly analytics reports"
+                      title="Toggle Weekly Analytics Reports"
+                      aria-label="Toggle Weekly Analytics Reports"
+                      role="switch"
+                      aria-checked={!!editedProfile.analyticsReports}
                       className={`relative w-12 h-6 rounded-full transition-colors ${
                         editedProfile.analyticsReports ? 'bg-blue-500' : isDarkMode ? 'bg-gray-700' : 'bg-gray-300'
                       } ${!isEditing && 'opacity-50 cursor-not-allowed'}`}
@@ -833,7 +953,8 @@ export function Profile() {
                 </h3>
                 <button
                   onClick={() => setShowPasswordModal(false)}
-                  title="Close"
+                  title="Close password modal"
+                  aria-label="Close password modal"
                   className={`p-2 rounded-lg transition-colors ${
                     isDarkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-600'
                   }`}

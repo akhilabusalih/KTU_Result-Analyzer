@@ -30,34 +30,32 @@ function Toggle({
   onChange,
   isDarkMode,
   disabled = false,
+  label = 'Toggle setting',
 }: {
   checked: boolean;
   onChange: () => void;
   isDarkMode: boolean;
   disabled?: boolean;
+  label?: string;
 }) {
   return (
-    <label className={`relative inline-flex items-center ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`} title={checked ? "Enabled" : "Disabled"}>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={onChange}
-        disabled={disabled}
-        className="sr-only peer"
-        title="Toggle switch"
-      />
+    <button
+      onClick={onChange}
+      disabled={disabled}
+      title={label}
+      aria-label={label}
+      className={`relative w-12 h-6 rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+        checked ? 'bg-blue-500' : isDarkMode ? 'bg-gray-700' : 'bg-gray-300'
+      } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      aria-checked={checked ? 'true' : 'false'}
+      role="switch"
+    >
       <div
-        className={`w-12 h-6 rounded-full transition-all duration-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500 peer-focus:ring-offset-2 ${
-          checked ? 'bg-blue-500' : isDarkMode ? 'bg-gray-700' : 'bg-gray-300'
-        } ${disabled ? 'opacity-50' : ''}`}
-      >
-        <div
-          className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-300 ${
-            checked ? 'translate-x-6' : 'translate-x-0'
-          }`}
-        />
-      </div>
-    </label>
+        className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-300 ${
+          checked ? 'translate-x-6' : 'translate-x-0'
+        }`}
+      />
+    </button>
   );
 }
 
@@ -795,6 +793,7 @@ export function Settings() {
                       key={key}
                       onClick={() => setAccentColor(key)}
                       title={label}
+                      aria-label={`Set accent color to ${label}`}
                       style={{ backgroundColor: hex }}
                       className={`w-12 h-12 rounded-full transition-all shadow-lg hover:scale-110 focus:outline-none ${
                         accentColor === key

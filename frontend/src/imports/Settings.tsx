@@ -35,24 +35,18 @@ function Toggle({
   isDarkMode: boolean;
 }) {
   return (
-    <label className="relative inline-flex items-center cursor-pointer" title={checked ? "Enabled" : "Disabled"}>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={onChange}
-        className="sr-only peer"
-        title="Toggle switch"
-      />
+    <button
+      onClick={onChange}
+      className={`relative w-12 h-6 rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${checked ? 'bg-blue-500' : isDarkMode ? 'bg-gray-700' : 'bg-gray-300'
+        }`}
+      aria-checked={checked}
+      role="switch"
+    >
       <div
-        className={`w-12 h-6 rounded-full transition-all duration-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500 peer-focus:ring-offset-2 ${checked ? 'bg-blue-500' : isDarkMode ? 'bg-gray-700' : 'bg-gray-300'
+        className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-300 ${checked ? 'translate-x-6' : 'translate-x-0'
           }`}
-      >
-        <div
-          className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-300 ${checked ? 'translate-x-6' : 'translate-x-0'
-            }`}
-        />
-      </div>
-    </label>
+      />
+    </button>
   );
 }
 

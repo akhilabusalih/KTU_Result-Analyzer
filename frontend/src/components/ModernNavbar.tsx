@@ -1,9 +1,10 @@
 import React from 'react';
 import { Search, Sun, Moon, Bell, ChevronDown, X, User, Settings, HelpCircle, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useLocation } from 'react-router';
 import { useTheme } from '../context/ThemeContext';
 import { useNotifications } from '../context/NotificationContext';
+import { useAuth } from '../context/AuthContext';
 
 interface ModernNavbarProps {
   isDarkMode?: boolean;
@@ -13,7 +14,9 @@ interface ModernNavbarProps {
 export function ModernNavbar(props: ModernNavbarProps) {
   const { isDarkMode, setDarkMode } = useTheme();
   const { notifications, markAllAsRead, hasUnread } = useNotifications();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isNotificationOpen, setIsNotificationOpen] = React.useState(false);
   const [isProfileOpen, setIsProfileOpen] = React.useState(false);
   const notificationRef = React.useRef<HTMLDivElement>(null);
@@ -42,13 +45,29 @@ export function ModernNavbar(props: ModernNavbarProps) {
 
   const handleProfileMenuClick = (path: string) => {
     setIsProfileOpen(false);
-    navigate(path);
+    if (path === '/dashboard/help-support') {
+      navigate(path, { state: { from: location.pathname } });
+    } else {
+      navigate(path);
+    }
   };
 
   const handleSignOut = () => {
     setIsProfileOpen(false);
+    logout();
     navigate('/auth');
   };
+
+  // Quick initials helper
+  const getInitials = (name?: string) => {
+    if (!name) return 'U';
+    const split = name.split(' ').filter(n => n.length > 0);
+    if (split.length >= 2) return (split[0][0] + split[1][0]).toUpperCase();
+    return name.substring(0, 2).toUpperCase();
+  };
+
+  const displayName = user?.name || 'User';
+  const displayEmail = user?.email || 'user@example.com';
 
   return (
     <div className={`sticky top-0 z-30 border-b transition-colors ${
@@ -145,7 +164,6 @@ export function ModernNavbar(props: ModernNavbarProps) {
                       className={`p-1 rounded-lg transition-colors ${
                         isDarkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-600'
                       }`}
-                      title="Close notifications"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -240,15 +258,19 @@ export function ModernNavbar(props: ModernNavbarProps) {
                   : 'hover:bg-gray-50'
               }`}
             >
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center text-white font-medium shadow-lg">
-                SM
-              </div>
+              {user?.avatar ? (
+                <img src={user.avatar} alt={displayName} className="w-10 h-10 rounded-xl shadow-lg object-cover border" />
+              ) : (
+                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center text-white font-medium shadow-lg">
+                  {getInitials(displayName)}
+                </div>
+              )}
               <div className="text-left">
                 <div className={`text-sm font-medium ${isDarkMode ? 'text-gray-200' : 'text-gray-900'}`}>
-                  Dr. Sujithra MS
+                  {displayName}
                 </div>
                 <div className={`text-xs ${isDarkMode ? 'text-gray-500' : 'text-gray-500'}`}>
-                  Administrator
+                  {user?.role || 'Guest'}
                 </div>
               </div>
               <motion.div
@@ -278,15 +300,19 @@ export function ModernNavbar(props: ModernNavbarProps) {
                     isDarkMode ? 'border-gray-800 bg-gray-800/50' : 'border-gray-200 bg-gray-50'
                   }`}>
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center text-white font-medium shadow-lg">
-                        SM
-                      </div>
+                      {user?.avatar ? (
+                        <img src={user.avatar} alt={displayName} className="w-12 h-12 rounded-xl shadow-lg object-cover border" />
+                      ) : (
+                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center text-white font-medium shadow-lg">
+                          {getInitials(displayName)}
+                        </div>
+                      )}
                       <div className="flex-1">
-                        <p className={`text-sm font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                          Dr. Sujithra MS
+                        <p className={`text-sm font-semibold truncate ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                          {displayName}
                         </p>
-                        <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                          sujithra.ms@university.edu
+                        <p className={`text-xs truncate ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
+                          {displayEmail}
                         </p>
                       </div>
                     </div>

@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle2, Upload, FileCheck, Database, FileSearch, BarChart3 } from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { CheckCircle2, Upload, FileCheck, Database, FileSearch, BarChart3, AlertCircle } from "lucide-react";
+import { Button } from "./ui/button";
+import { analysisApi } from "../api/client";
 
 interface UploadProcessingProps {
   fileCount: number;
   totalSize: number;
-  onComplete: () => void;
+  onComplete: (data?: any) => void;
+  uploadMetadata?: any;
+  department?: string;
+  isPrivate?: boolean;
 }
 
 interface ProcessingStep {
@@ -14,11 +19,22 @@ interface ProcessingStep {
   icon: React.ComponentType<any>;
 }
 
-export function UploadProcessing({ fileCount, totalSize, onComplete }: UploadProcessingProps) {
+export function UploadProcessing({ 
+  fileCount, 
+  totalSize, 
+  onComplete, 
+  uploadMetadata, 
+  department,
+  isPrivate = false
+}: UploadProcessingProps) {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [isStepComplete, setIsStepComplete] = useState(false);
   const [isFullyComplete, setIsFullyComplete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasFinishedRef = useRef(false);
+  const analysisResultRef = useRef<any>(null);
+  const [backendStatus, setBackendStatus] = useState<'pending' | 'success' | 'error'>('pending');
 
   const steps: ProcessingStep[] = [
     { id: 1, label: "Uploading file", icon: Upload },
@@ -31,45 +47,87 @@ export function UploadProcessing({ fileCount, totalSize, onComplete }: UploadPro
   const currentStep = steps[currentStepIndex];
 
   useEffect(() => {
-    const targetProgress = ((currentStepIndex + 1) / steps.length) * 100;
-    const duration = 1500;
-    const startProgress = (currentStepIndex / steps.length) * 100;
-    const startTime = Date.now();
+    if (!uploadMetadata || !department || hasFinishedRef.current) return;
 
-    const animateProgress = () => {
-      const elapsed = Date.now() - startTime;
-      const progressRatio = Math.min(elapsed / duration, 1);
-      
-      const easeInOutCubic = (t: number): number => {
-        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      };
-      
-      const easedProgress = easeInOutCubic(progressRatio);
-      const currentProgress = startProgress + (targetProgress - startProgress) * easedProgress;
-      
-      setProgress(currentProgress);
+    const runFinalize = async () => {
+      try {
+        setBackendStatus('pending');
+        const data = {
+          upload_id: uploadMetadata.upload_id,
+          original_name: uploadMetadata.original_name,
+          stored_name: uploadMetadata.stored_name,
+          department: department
+        };
 
-      if (progressRatio < 1) {
-        requestAnimationFrame(animateProgress);
-      } else {
-        setIsStepComplete(true);
+        const result = isPrivate 
+          ? await analysisApi.finalizePrivate(data)
+          : await analysisApi.finalizePublic(data);
         
-        setTimeout(() => {
-          if (currentStepIndex < steps.length - 1) {
-            setCurrentStepIndex(prev => prev + 1);
-            setIsStepComplete(false);
-          } else {
-            setIsFullyComplete(true);
-            setTimeout(() => {
-              onComplete();
-            }, 1500);
-          }
-        }, 800);
+        hasFinishedRef.current = true;
+        analysisResultRef.current = result;
+        setBackendStatus('success');
+      } catch (err: any) {
+        setError(err.response?.data?.detail || "An error occurred during analysis.");
+        setBackendStatus('error');
       }
     };
 
-    animateProgress();
-  }, [currentStepIndex, steps.length, onComplete]);
+    runFinalize();
+  }, [uploadMetadata, department, isPrivate]);
+
+  useEffect(() => {
+    if (error) return;
+    
+    let animationFrameId: number;
+    let startTime = Date.now();
+    const duration = 20000; // Estimated max 'creep' duration
+
+    const animateProgress = () => {
+      const elapsed = Date.now() - startTime;
+      
+      let currentProgress: number;
+
+      if (backendStatus === 'pending') {
+        // Logarithmic creep: starts fast, slows down to 90% over 'duration' ms
+        const progressBase = Math.min(elapsed / duration, 0.95);
+        // Using a deceleration curve
+        currentProgress = (1 - Math.pow(1 - progressBase, 2)) * 90;
+      } else if (backendStatus === 'success') {
+        // Fast finish from current progress to 100
+        setProgress(prev => {
+          const next = prev + 3;
+          if (next >= 100) {
+            setIsFullyComplete(true);
+            setTimeout(() => {
+              onComplete(analysisResultRef.current);
+            }, 1000);
+            return 100;
+          }
+          animationFrameId = requestAnimationFrame(animateProgress);
+          return next;
+        });
+        return;
+      } else {
+        return; 
+      }
+
+      setProgress(currentProgress);
+
+      // Update current step based on progress thresholds
+      if (currentProgress < 20) setCurrentStepIndex(0);
+      else if (currentProgress < 40) setCurrentStepIndex(1);
+      else if (currentProgress < 70) setCurrentStepIndex(2);
+      else if (currentProgress < 90) setCurrentStepIndex(3);
+      else setCurrentStepIndex(4);
+
+      if (currentProgress < 98) {
+        animationFrameId = requestAnimationFrame(animateProgress);
+      }
+    };
+
+    animationFrameId = requestAnimationFrame(animateProgress);
+    return () => cancelAnimationFrame(animationFrameId);
+  }, [backendStatus, error, onComplete]);
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return "0.00 MB";
@@ -200,14 +258,25 @@ export function UploadProcessing({ fileCount, totalSize, onComplete }: UploadPro
               className="text-center"
             >
               <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
-                {isFullyComplete ? "Processing Complete" : currentStep.label}
+                {error ? "Processing Failed" : (isFullyComplete ? "Processing Complete" : currentStep.label)}
               </h3>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                {isFullyComplete 
-                  ? "Your analytics are ready"
-                  : "Please wait while we process your files"
+              <p className="text-sm text-gray-500 dark:text-gray-400 max-w-xs mx-auto">
+                {error 
+                  ? error 
+                  : (isFullyComplete 
+                      ? "Your analytics are ready" 
+                      : "Please wait while we process your files")
                 }
               </p>
+              {error && (
+                <Button 
+                  variant="outline" 
+                  onClick={() => window.location.reload()} 
+                  className="mt-4 border-red-200 text-red-600 hover:bg-red-50"
+                >
+                  Back to Upload
+                </Button>
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
