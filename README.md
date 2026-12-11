@@ -439,6 +439,14 @@ Register numbers are used to infer both a four-year batch and a scheme:
 
 The frontend stores the JWT and a cached user object in `localStorage`.
 
+## GitHub Pages
+
+The project overview is published at <https://akhilabusalih.github.io/KTU_Result-Analyzer/>.
+GitHub Actions builds the frontend and deploys it to GitHub Pages whenever changes
+are pushed to `main`. The Pages build uses the project overview as its homepage;
+the normal local development homepage remains unchanged. This static site presents
+the project only—features that call the FastAPI backend are not available there.
+
 ## Reports
 
 The report service generates one report at a time and stores it under `backend/outputs/reports/`. A QR image is generated under `backend/outputs/qr/`, and report metadata is saved in MongoDB.
