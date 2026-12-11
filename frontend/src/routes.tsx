@@ -26,6 +26,10 @@ import { NotFound } from "./pages/NotFound";
  * createBrowserRouter because RouterProvider renders into its own context.
  */
 function RootLayout() {
+  if (import.meta.env.VITE_GITHUB_PAGES === "true") {
+    return <ProjectOverview />;
+  }
+
   return (
     <AuthProvider>
       <ThemeProvider>
@@ -72,4 +76,4 @@ export const router = createBrowserRouter([
       { path: "*", Component: NotFound },
     ],
   },
-]);
+], { basename: import.meta.env.BASE_URL });
